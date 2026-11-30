@@ -153,6 +153,11 @@ Each forge's issue events start a run for that issue:
   it also catches an event whose run was replaced in the `concurrency`
   queue or failed.
 
+A scheduled run is cheap: it lists only the issues updated on each forge
+since the last run (one page each when little changed), and every issue
+once a day, for what doesn't move an issue's update time there (deletes,
+transfers, reactions). `args: --full` lists every issue in a run.
+
 ## Tokens
 
 - **GitHub**, with the workflow on GitHub: the job's token works with
