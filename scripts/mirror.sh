@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# git issue mirror in the checked-out repository, set up as a CI run
+# needs it: the tokens, trust, a git identity. Outputs: exit-code,
+# changed, result.
+set -euo pipefail
+: "${INPUT_TOKENS?}" "${INPUT_TOKEN?}" "${INPUT_ARGS?}"
+
+die() { echo "::error::$*"; exit 1; }
+out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+trim() {
+    local s=$1
+    s=${s#"${s%%[![:space:]]*}"}
+    printf '%s' "${s%"${s##*[![:space:]]}"}"
+}
+
+git rev-parse --git-dir >/dev/null 2>&1 ||
+    die "$PWD is not a git repository: check it out first (actions/checkout)"
+[ -f .gitissuez ] || die "there is no .gitissuez in $PWD: it names the mirrors"
+
+# Trusting is what keeps a mirror pointing where the repository's owners
+# said: a pull request's .gitissuez could point one at another repository,
+# and the job's token would write there.
+case "${GITHUB_EVENT_NAME:-}" in
+pull_request | pull_request_target | pull_request_review | pull_request_review_comment)
+    die "issuez-sync doesn't run for pull requests (event $GITHUB_EVENT_NAME): use schedule, push or workflow_dispatch"
+    ;;
+esac
+
+if ! git config user.name >/dev/null; then git config user.name "$INPUT_GIT_USER_NAME"; fi
+if ! git config user.email >/dev/null; then git config user.email "$INPUT_GIT_USER_EMAIL"; fi
+
+# The job's token, for mirrors on the forge the workflow runs on.
+if [ -n "$INPUT_TOKEN" ]; then
+    echo "::add-mask::$INPUT_TOKEN"
+    if [ "${FORGEJO_ACTIONS:-}" = true ] || [ "${GITEA_ACTIONS:-}" = true ]; then
+        export GITEA_TOKEN="${GITEA_TOKEN:-$INPUT_TOKEN}"
+        export GITEA_INSTANCE_URL="${GITEA_INSTANCE_URL:-$GITHUB_SERVER_URL}"
+    elif [ "${GITHUB_SERVER_URL:-https://github.com}" = https://github.com ]; then
+        export GH_TOKEN="${GH_TOKEN:-$INPUT_TOKEN}"
+    else
+        export GH_ENTERPRISE_TOKEN="${GH_ENTERPRISE_TOKEN:-$INPUT_TOKEN}"
+    fi
+fi
+
+# A mirror's own token: its own variable, which its tokenEnv names.
+n=0
+while IFS= read -r line || [ -n "$line" ]; do
+    line=$(trim "$line")
+    [ -n "$line" ] && [ "${line:0:1}" != "#" ] || continue
+    [ "${line#*:}" != "$line" ] || die "tokens: one \"<mirror>: <token>\" per line"
+    name=$(trim "${line%%:*}")
+    token=$(trim "${line#*:}")
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "tokens: \"$name\" isn't a mirror name"
+    git config -f .gitissuez --get "mirror.$name.url" >/dev/null ||
+        echo "::warning::tokens: .gitissuez has no [mirror \"$name\"]"
+    if [ -z "$token" ]; then
+        echo "::warning::tokens: $name's token is empty (a secret that isn't set?)"
+        continue
+    fi
+    echo "::add-mask::$token"
+    n=$((n + 1))
+    export "ISSUEZ_SYNC_TOKEN_$n=$token"
+    git config "issue.mirror.$name.tokenEnv" "ISSUEZ_SYNC_TOKEN_$n"
+done <<<"$INPUT_TOKENS"
+
+git issue mirror trust
+
+read -ra args <<<"$INPUT_ARGS"
+dry=false
+for a in "${args[@]}"; do [ "$a" = --dry-run ] && dry=true; done
+result="$RUNNER_TEMP/issuez-sync-result.json"
+set +e
+git issue mirror --json "${args[@]}" >"$result"
+code=$?
+set -e
+out exit-code "$code"
+{
+    echo "result<<ISSUEZ_SYNC_EOF"
+    cat "$result"
+    echo
+    echo "ISSUEZ_SYNC_EOF"
+} >>"$GITHUB_OUTPUT"
+
+if [ -s "$result" ] && command -v jq >/dev/null; then
+    changed=$(jq -r '
+        [.pulled[] | .imported + .applied + .kept_here + .linked + .transferred]
+        + [.pushed[] | .writes] | add // 0 | . > 0' "$result")
+    out changed "$changed"
+    "$GITHUB_ACTION_PATH/scripts/summary.sh" "$result" "$code" "$dry" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+elif [ -s "$result" ]; then
+    { echo '### issuez-sync'; echo; echo '```json'; cat "$result"; echo '```'; } \
+        >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+fi
+
+case "$code" in
+0) ;;
+75)
+    msg="git issue mirror stopped early (rate limit, write budget or another run); the next run goes on"
+    if [ "$INPUT_FAIL_ON_RETRY" = true ]; then die "$msg"; fi
+    echo "::warning::$msg"
+    ;;
+2) die "git issue mirror: the setup (see above), or deletes held by mirrors.maxDeletes" ;;
+*) die "git issue mirror failed (exit $code); what landed stays" ;;
+esac

@@ -1,0 +1,63 @@
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck scripts/*.sh
+      - name: actionlint
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
+
+  install:
+    name: install ${{ matrix.version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        version: [latest, 0.6.0, HEAD]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        id: issuez
+        with:
+          version: ${{ matrix.version }}
+          command: none
+      - name: git-issue is on PATH
+        env:
+          VERSION: ${{ steps.issuez.outputs.version }}
+          WANT: ${{ matrix.version }}
+        run: |
+          git issue version
+          test -n "$VERSION"
+          case "$WANT" in
+          latest | HEAD) ;;
+          *) test "$VERSION" = "$WANT" ;;
+          esac
+
+  refuses:
+    name: refuses without a .gitissuez
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: git init -q "$RUNNER_TEMP/empty"
+      - uses: ./
+        id: run
+        continue-on-error: true
+        with:
+          working-directory: ${{ runner.temp }}/empty
+      - name: the step failed
+        env:
+          OUTCOME: ${{ steps.run.outcome }}
+        run: test "$OUTCOME" = failure

@@ -1,0 +1,135 @@
+name: 'issuez-sync'
+description: 'Install git-native-issuez and keep the repository''s issues and the forges .gitissuez names the same (git issue mirror)'
+author: 'EuroZig'
+branding:
+  icon: 'refresh-cw'
+  color: 'orange'
+
+inputs:
+  version:
+    description: 'git-native-issuez to run: "latest" (the latest release), a release ("0.6.0"), or "HEAD" (built from main, cached by commit).'
+    default: 'latest'
+  tokens:
+    description: 'One "<mirror>: <token>" per line, by the mirror''s name in .gitissuez, e.g. "codeberg: ${{ secrets.CODEBERG_TOKEN }}".'
+    default: ''
+  token:
+    description: 'The token for mirrors on the forge the workflow runs on (GitHub, or the Forgejo instance) that "tokens" leaves out. Default: the job''s token.'
+    default: ${{ github.token }}
+  command:
+    description: '"mirror" runs git issue mirror; "none" only installs git-issue (on PATH).'
+    default: 'mirror'
+  args:
+    description: 'More options for git issue mirror, e.g. "--max-writes 100" or "--dry-run".'
+    default: ''
+  fail-on-retry:
+    description: 'Fail the step on exit 75 (rate limit, write budget, another run going), which the next run goes on from. Default: a warning.'
+    default: 'false'
+  working-directory:
+    description: 'The checked-out repository.'
+    default: '.'
+  git-user-name:
+    description: 'The git identity issues are written as, when the repository has none configured.'
+    default: 'github-actions[bot]'
+  git-user-email:
+    description: 'See git-user-name.'
+    default: '41898282+github-actions[bot]@users.noreply.github.com'
+
+outputs:
+  version:
+    description: 'The installed git-issue version.'
+    value: ${{ steps.installed.outputs.version }}
+  exit-code:
+    description: 'git issue mirror''s exit status: 0 done, 1 something failed, 2 the setup, 75 try again later.'
+    value: ${{ steps.mirror.outputs.exit-code }}
+  changed:
+    description: '"true" when the run changed something here or on a forge.'
+    value: ${{ steps.mirror.outputs.changed }}
+  result:
+    description: 'git issue mirror --json''s result.'
+    value: ${{ steps.mirror.outputs.result }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Check the command
+      if: inputs.command != 'mirror' && inputs.command != 'none'
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.command }}
+      run: |
+        echo "::error::command must be mirror or none, not $COMMAND"
+        exit 1
+
+    - name: Resolve the version
+      id: resolve
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: '"$GITHUB_ACTION_PATH/scripts/resolve.sh"'
+
+    - name: Restore the HEAD build
+      id: cache
+      if: steps.resolve.outputs.kind == 'head'
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.resolve.outputs.dir }}
+        key: ${{ steps.resolve.outputs.cache-key }}
+
+    - name: Fetch main
+      id: source
+      if: steps.resolve.outputs.kind == 'head' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SHA: ${{ steps.resolve.outputs.sha }}
+      run: '"$GITHUB_ACTION_PATH/scripts/fetch-source.sh"'
+
+    - name: Set up Zig
+      if: steps.resolve.outputs.kind == 'head' && steps.cache.outputs.cache-hit != 'true'
+      uses: EuroZig/setup-zig@v3
+      with:
+        version: ${{ steps.source.outputs.zig-version }}
+        use-cache: false
+
+    - name: Build git-issue
+      if: steps.resolve.outputs.kind == 'head' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SRC: ${{ steps.source.outputs.dir }}
+        DIR: ${{ steps.resolve.outputs.dir }}
+      run: '"$GITHUB_ACTION_PATH/scripts/build.sh"'
+
+    - name: Download git-issue
+      if: steps.resolve.outputs.kind == 'release'
+      shell: bash
+      env:
+        VERSION: ${{ steps.resolve.outputs.version }}
+        ARCHIVE: ${{ steps.resolve.outputs.archive }}
+        DIR: ${{ steps.resolve.outputs.dir }}
+      run: '"$GITHUB_ACTION_PATH/scripts/install.sh"'
+
+    - name: Put git-issue on PATH
+      id: installed
+      shell: bash
+      env:
+        DIR: ${{ steps.resolve.outputs.dir }}
+      run: |
+        echo "$DIR/bin" >> "$GITHUB_PATH"
+        version=$("$DIR/bin/git-issue" version)
+        version=${version#git-issue version }
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "Installed git-issue $version"
+
+    - name: Mirror
+      id: mirror
+      if: inputs.command == 'mirror'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INPUT_TOKENS: ${{ inputs.tokens }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_ARGS: ${{ inputs.args }}
+        INPUT_FAIL_ON_RETRY: ${{ inputs.fail-on-retry }}
+        INPUT_GIT_USER_NAME: ${{ inputs.git-user-name }}
+        INPUT_GIT_USER_EMAIL: ${{ inputs.git-user-email }}
+      run: '"$GITHUB_ACTION_PATH/scripts/mirror.sh"'
+
