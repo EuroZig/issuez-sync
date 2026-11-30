@@ -10,6 +10,8 @@ from a GitHub Actions or Forgejo Actions workflow: installs
 ```yaml
 name: issues
 on:
+  issues:
+  issue_comment:
   schedule: [{ cron: "*/15 * * * *" }]
   workflow_dispatch:
 
@@ -43,6 +45,13 @@ With a `.gitissuez` like:
 	url = forgejo:acme/app
 ```
 
+An `issues` or `issue_comment` event mirrors its issue within a minute:
+only that one is read and sent on (`git issue mirror --issue <its URL>`),
+not every issue on every forge. The schedule catches what events don't
+show: changes on the other forges, and changes pushed to the repository.
+The mirror's own writes with the job's token start no workflow, so it
+can't loop.
+
 For Forgejo Actions, use the full URL:
 
 ```yaml
@@ -56,6 +65,7 @@ For Forgejo Actions, use the full URL:
 | `version` | `latest` | `latest` (the latest release), a release (`0.6.0`), or `HEAD` (built from main) |
 | `tokens` | | one `<mirror>: <token>` per line, by the mirror's name in `.gitissuez` |
 | `token` | the job's token | for mirrors on the forge the workflow runs on that `tokens` leaves out |
+| `scope` | `auto` | `auto`: on `issues` and `issue_comment` events only the event's issue, else every issue; `all`: every issue |
 | `command` | `mirror` | `none` only installs `git-issue` on `PATH`, for steps of your own |
 | `args` | | more options for `git issue mirror`: `--dry-run`, `--max-writes 100`, `--confirm` |
 | `fail-on-retry` | `false` | fail on exit 75 instead of a warning |
@@ -89,11 +99,13 @@ and what failed.
    for the instance on Forgejo and Gitea.
 4. Sets a git identity when the repository has none: the mirror writes
    commits.
-5. Runs `git issue mirror trust` and `git issue mirror --json`, which
+5. On an `issues` or `issue_comment` event, takes the event's issue (a
+   pull request's comment has nothing to mirror: the step ends there).
+6. Runs `git issue mirror trust` and `git issue mirror --json`, which
    syncs the git remote `git issue sync` uses (`origin`) before and after:
    `refs/issues/*` and the mirror states, so each run goes on from the
    last.
-6. Exit 75 (a rate limit, the write budget, another run going) is a
+7. Exit 75 (a rate limit, the write budget, another run going) is a
    warning: the next run goes on. Exit 1 and 2 fail the step.
 
 ## Tokens
@@ -109,6 +121,11 @@ and what failed.
 ## Notes
 
 - Use a `concurrency` group: two runs at once would both pull and push.
+  With events, a run waiting in the group is replaced by a newer one; the
+  schedule catches an issue that was skipped that way.
+- With a dedicated account's token for GitHub (not the job's), its writes
+  start workflows too: skip them with
+  `if: github.actor != '<the account>'` on the job.
 - `HEAD` builds on every new commit of main (about a minute); it needs
   `actions/cache` and `EuroZig/setup-zig` reachable, which a Forgejo
   runner without github.com actions may not have. Releases need neither.

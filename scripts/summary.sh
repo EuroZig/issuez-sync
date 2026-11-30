@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # The job summary for a git issue mirror --json result: what came in from
 # each forge, what went out to it, and what failed.
-# Usage: summary.sh <result.json> <exit code> <dry run: true or false>
+# Usage: summary.sh <result.json> <exit code> <dry run: true or false> [<issue URL>]
 set -euo pipefail
 
-jq -r --arg code "$2" --arg dry "$3" '
+jq -r --arg code "$2" --arg dry "$3" --arg issue "${4:-}" '
   def row(cells): "| " + (cells | map(tostring | gsub("\\|"; "\\|")) | join(" | ")) + " |";
   def count(x): if (x | type) == "array" then x | length else x // 0 end;
   def failure: "- \(.target // .id)\(if .number then " #\(.number)" else "" end): \(.error)\(if .problem then ", \(.problem | ltrimstr(" "))" else "" end)";
   "### issuez-sync\(if $dry == "true" then " (dry run: nothing written)" else "" end)",
   "",
+  (if $issue != "" then "Only \($issue), the event'"'"'s issue.", "" else empty end),
   (if $code == "0" then "Done."
    elif $code == "75" then "Stopped early; the next run goes on."
    else "Exit \($code)." end),

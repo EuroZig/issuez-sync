@@ -3,7 +3,7 @@
 # needs it: the tokens, trust, a git identity. Outputs: exit-code,
 # changed, result.
 set -euo pipefail
-: "${INPUT_TOKENS?}" "${INPUT_TOKEN?}" "${INPUT_ARGS?}"
+: "${INPUT_TOKENS?}" "${INPUT_TOKEN?}" "${INPUT_ARGS?}" "${INPUT_SCOPE:=auto}"
 
 die() { echo "::error::$*"; exit 1; }
 out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
@@ -12,6 +12,34 @@ trim() {
     s=${s#"${s%%[![:space:]]*}"}
     printf '%s' "${s%"${s##*[![:space:]]}"}"
 }
+
+case "$INPUT_SCOPE" in auto | all) ;; *) die "scope must be auto or all, not $INPUT_SCOPE" ;; esac
+
+# An issues or issue_comment event names its issue: only that one, read
+# by its number instead of listing every forge. A pull request's comment
+# has nothing to mirror.
+only=()
+if [ "$INPUT_SCOPE" = auto ]; then
+    case "${GITHUB_EVENT_NAME:-}" in
+    issues | issue_comment)
+        if command -v jq >/dev/null && [ -f "${GITHUB_EVENT_PATH:-}" ]; then
+            if [ "$(jq -r '.issue.pull_request != null' "$GITHUB_EVENT_PATH")" = true ]; then
+                echo "A pull request's comment: nothing to mirror"
+                out exit-code 0
+                out changed false
+                exit 0
+            fi
+            url=$(jq -r '.issue.html_url // empty' "$GITHUB_EVENT_PATH")
+        fi
+        if [ -n "${url:-}" ]; then
+            only=(--issue "$url")
+            echo "Only the event's issue: $url"
+        else
+            echo "::notice::the event's issue is unknown (no jq?): every issue"
+        fi
+        ;;
+    esac
+fi
 
 git rev-parse --git-dir >/dev/null 2>&1 ||
     die "$PWD is not a git repository: check it out first (actions/checkout)"
@@ -67,10 +95,10 @@ git issue mirror trust
 
 read -ra args <<<"$INPUT_ARGS"
 dry=false
-for a in "${args[@]}"; do [ "$a" = --dry-run ] && dry=true; done
+for a in ${args[@]+"${args[@]}"}; do [ "$a" = --dry-run ] && dry=true; done
 result="$RUNNER_TEMP/issuez-sync-result.json"
 set +e
-git issue mirror --json "${args[@]}" >"$result"
+git issue mirror --json ${only[@]+"${only[@]}"} ${args[@]+"${args[@]}"} >"$result"
 code=$?
 set -e
 out exit-code "$code"
@@ -86,7 +114,7 @@ if [ -s "$result" ] && command -v jq >/dev/null; then
         [.pulled[] | .imported + .applied + .kept_here + .linked + .transferred]
         + [.pushed[] | .writes] | add // 0 | . > 0' "$result")
     out changed "$changed"
-    "$GITHUB_ACTION_PATH/scripts/summary.sh" "$result" "$code" "$dry" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+    "$GITHUB_ACTION_PATH/scripts/summary.sh" "$result" "$code" "$dry" "${url:-}" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
 elif [ -s "$result" ]; then
     { echo '### issuez-sync'; echo; echo '```json'; cat "$result"; echo '```'; } \
         >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
