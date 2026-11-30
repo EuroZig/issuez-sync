@@ -12,7 +12,9 @@ name: issues
 on:
   issues:
   issue_comment:
-  schedule: [{ cron: "*/15 * * * *" }]
+  repository_dispatch:
+    types: [issuez-sync]
+  schedule: [{ cron: "17 * * * *" }]   # the safety net, see below
   workflow_dispatch:
 
 permissions:
@@ -47,10 +49,9 @@ With a `.gitissuez` like:
 
 An `issues` or `issue_comment` event mirrors its issue within a minute:
 only that one is read and sent on (`git issue mirror --issue <its URL>`),
-not every issue on every forge. The schedule catches what events don't
-show: changes on the other forges, and changes pushed to the repository.
-The mirror's own writes with the job's token start no workflow, so it
-can't loop.
+not every issue on every forge. The mirror's own writes with the job's
+token start no workflow, so it can't loop. The other forges' events come
+in as a `repository_dispatch` ([Fully event driven](#fully-event-driven)).
 
 For Forgejo Actions, use the full URL:
 
@@ -65,7 +66,7 @@ For Forgejo Actions, use the full URL:
 | `version` | `latest` | `latest` (the latest release), a release (`0.6.0`), or `HEAD` (built from main) |
 | `tokens` | | one `<mirror>: <token>` per line, by the mirror's name in `.gitissuez` |
 | `token` | the job's token | for mirrors on the forge the workflow runs on that `tokens` leaves out |
-| `scope` | `auto` | `auto`: on `issues` and `issue_comment` events only the event's issue, else every issue; `all`: every issue |
+| `scope` | `auto` | `auto`: on `issues` and `issue_comment` events only the event's issue, on `repository_dispatch` the ones in `client_payload.issue` / `.issues`, else every issue; `all`: every issue |
 | `command` | `mirror` | `none` only installs `git-issue` on `PATH`, for steps of your own |
 | `args` | | more options for `git issue mirror`: `--dry-run`, `--max-writes 100`, `--confirm` |
 | `fail-on-retry` | `false` | fail on exit 75 instead of a warning |
@@ -100,13 +101,57 @@ and what failed.
 4. Sets a git identity when the repository has none: the mirror writes
    commits.
 5. On an `issues` or `issue_comment` event, takes the event's issue (a
-   pull request's comment has nothing to mirror: the step ends there).
+   pull request's comment has nothing to mirror: the step ends there); on
+   a `repository_dispatch`, the issues in its `client_payload`.
 6. Runs `git issue mirror trust` and `git issue mirror --json`, which
    syncs the git remote `git issue sync` uses (`origin`) before and after:
    `refs/issues/*` and the mirror states, so each run goes on from the
    last.
 7. Exit 75 (a rate limit, the write budget, another run going) is a
    warning: the next run goes on. Exit 1 and 2 fail the step.
+
+## Fully event driven
+
+Each forge's issue events start a run for that issue:
+
+- **GitHub**: `issues` and `issue_comment`, above.
+- **Codeberg, another Forgejo or Gitea**: a workflow there sends GitHub a
+  `repository_dispatch` with the issue's URL in `client_payload.issue`
+  (or several in `client_payload.issues`); this action runs
+  `git issue mirror --issue <it>`. In the Codeberg repository,
+  `.forgejo/workflows/issuez-dispatch.yml`:
+
+  ```yaml
+  on:
+    issues:
+    issue_comment:
+  jobs:
+    dispatch:
+      if: github.event.issue.pull_request == null
+      runs-on: codeberg-tiny   # Codeberg's hosted runners, where enabled; any runner does
+      steps:
+        - env:
+            TOKEN: ${{ secrets.GITHUB_DISPATCH_TOKEN }}
+            ISSUE: ${{ github.event.issue.html_url }}
+          run: |
+            curl -fsS -X POST https://api.github.com/repos/acme/app/dispatches \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -d "{\"event_type\":\"issuez-sync\",\"client_payload\":{\"issue\":\"$ISSUE\"}}"
+  ```
+
+  `GITHUB_DISPATCH_TOKEN`: a fine-grained GitHub token for that one
+  repository with *Contents: read and write* (what `repository_dispatch`
+  takes). The mirror's own writes on Codeberg start this workflow too:
+  the run they cause finds nothing to do and writes nothing, so it ends
+  there. With a dedicated mirror account, skip them with
+  `github.actor != '<the account>'` in the `if`.
+- **Pushes of `refs/issues/*`** (`git issue sync`, `git issue` on a
+  clone): GitHub starts no workflow for a push outside branches and tags
+  (tested: a push to `refs/issues/...` ran nothing, the same commit on a
+  branch ran), so these wait for the schedule. Keep it, hourly is plenty:
+  it also catches an event whose run was replaced in the `concurrency`
+  queue or failed.
 
 ## Tokens
 

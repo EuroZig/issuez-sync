@@ -16,7 +16,7 @@ inputs:
     description: 'The token for mirrors on the forge the workflow runs on (GitHub, or the Forgejo instance) that "tokens" leaves out. Default: the job''s token.'
     default: ${{ github.token }}
   scope:
-    description: '"auto": on issues and issue_comment events only the event''s issue (git issue mirror --issue), else every issue; "all": every issue always.'
+    description: '"auto": on issues and issue_comment events only the event''s issue (git issue mirror --issue), on repository_dispatch the ones in client_payload.issue or .issues, else every issue; "all": every issue always.'
     default: 'auto'
   command:
     description: '"mirror" runs git issue mirror; "none" only installs git-issue (on PATH).'

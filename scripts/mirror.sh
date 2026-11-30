@@ -17,7 +17,9 @@ case "$INPUT_SCOPE" in auto | all) ;; *) die "scope must be auto or all, not $IN
 
 # An issues or issue_comment event names its issue: only that one, read
 # by its number instead of listing every forge. A pull request's comment
-# has nothing to mirror.
+# has nothing to mirror. A repository_dispatch names its issues in
+# client_payload.issue or .issues (another forge's webhook or workflow,
+# docs in README.md); without them, every issue.
 only=()
 if [ "$INPUT_SCOPE" = auto ]; then
     case "${GITHUB_EVENT_NAME:-}" in
@@ -36,6 +38,21 @@ if [ "$INPUT_SCOPE" = auto ]; then
             echo "Only the event's issue: $url"
         else
             echo "::notice::the event's issue is unknown (no jq?): every issue"
+        fi
+        ;;
+    repository_dispatch)
+        if command -v jq >/dev/null && [ -f "${GITHUB_EVENT_PATH:-}" ]; then
+            while IFS= read -r u; do
+                [ -n "$u" ] || continue
+                case "$u" in
+                https://*/issues/[0-9]*) ;;
+                *) die "client_payload: $u isn't an issue's URL (https://.../issues/<n>)" ;;
+                esac
+                only+=(--issue "$u")
+                echo "Only the dispatched issue: $u"
+                url=${url:+$url, }$u
+            done < <(jq -r '(.client_payload.issue // empty), (.client_payload.issues // [])[]' \
+                "$GITHUB_EVENT_PATH")
         fi
         ;;
     esac
