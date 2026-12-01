@@ -45,10 +45,10 @@ check() {
 }
 
 issue=https://github.com/acme/app/issues/3
-check "incremental" 0 "mirror --json" schedule '{}' INPUT_MODE=incremental
-check "full" 0 "mirror --json --full" schedule '{}' INPUT_MODE=full
-check "issue" 0 "mirror --json --issue $issue" issues '{}' INPUT_MODE=issue INPUT_ISSUE="$issue"
-check "issue, several, globs kept" 0 "mirror --json --issue codeberg#5 --issue 8a1c --issue *" \
+check "incremental" 0 "sync --json" schedule '{}' INPUT_MODE=incremental
+check "full" 0 "sync --json --full" schedule '{}' INPUT_MODE=full
+check "issue" 0 "sync --json --issue $issue" issues '{}' INPUT_MODE=issue INPUT_ISSUE="$issue"
+check "issue, several, globs kept" 0 "sync --json --issue codeberg#5 --issue 8a1c --issue *" \
     repository_dispatch '{}' INPUT_MODE=issue INPUT_ISSUE="codeberg#5
  8a1c *"
 check "issue: a pull request's comment" 0 - issue_comment '{"issue":{"pull_request":{}}}' \
@@ -59,7 +59,7 @@ check "full with an issue" 1 - schedule '{}' INPUT_MODE=full INPUT_ISSUE="#3"
 check "incremental with an issue" 1 - schedule '{}' INPUT_MODE=incremental INPUT_ISSUE="#3"
 check "no mode" 1 - schedule '{}'
 check "an unknown mode" 1 - schedule '{}' INPUT_MODE=auto
-check "dry-run, confirm and args" 0 "mirror --json --dry-run --confirm --max-writes 5" \
+check "dry-run, confirm and args" 0 "sync --json --dry-run --confirm --max-writes 5" \
     workflow_dispatch '{}' INPUT_MODE=incremental INPUT_DRY_RUN=true INPUT_CONFIRM=true \
     INPUT_ARGS="--max-writes 5"
 check "dry-run not a boolean" 1 - workflow_dispatch '{}' INPUT_MODE=full INPUT_DRY_RUN=yes

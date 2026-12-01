@@ -3,7 +3,7 @@
 Keep a repository's issues and the forges its `.gitissuez` names the same,
 from a GitHub Actions or Forgejo Actions workflow: installs
 [git-native-issuez](https://github.com/EuroZig/git-native-issuez) and runs
-`git issue mirror`, set up the way a CI run needs it.
+`git issue sync`, set up the way a CI run needs it.
 
 ## Usage
 
@@ -112,7 +112,7 @@ With a `.gitissuez` like:
 ```
 
 An `issues` or `issue_comment` event mirrors its issue within a minute:
-only that one is read and sent on (`git issue mirror --issue <its URL>`),
+only that one is read and sent on (`git issue sync --issue <its URL>`),
 not every issue on every forge. The mirror's own writes with the job's
 token start no workflow, so it can't loop. The other forges' events come
 in as a `repository_dispatch` ([Fully event driven](#fully-event-driven)).
@@ -127,9 +127,9 @@ For Forgejo Actions, use the full URL:
 
 | `mode` | Runs | For |
 |---|---|---|
-| `incremental` | `git issue mirror`: what changed on each forge since the last run, and every issue once a day | a schedule, the safety net |
-| `full` | `git issue mirror --full`: every issue on every forge | a daily or weekly run: deletes, transfers and reactions don't move an issue's update time |
-| `issue` | `git issue mirror --issue <each>`: the issues in `issue` only, read by number | an issue's event, a webhook, a run by hand |
+| `incremental` | `git issue sync`: what changed on each forge since the last run, and every issue once a day | a schedule, the safety net |
+| `full` | `git issue sync --full`: every issue on every forge | a daily or weekly run: deletes, transfers and reactions don't move an issue's update time |
+| `issue` | `git issue sync --issue <each>`: the issues in `issue` only, read by number | an issue's event, a webhook, a run by hand |
 
 `mode` has no default: each step says what it runs. In mode `issue`, an
 `issue_comment` on a pull request mirrors nothing.
@@ -145,8 +145,8 @@ For Forgejo Actions, use the full URL:
 | `issue` | | mode `issue`: the issues (space or line separated), each a URL on a mirror's forge, `<mirror>#<n>`, or one here (ID prefix, `#n`) |
 | `dry-run` | `false` | show what would change, change nothing |
 | `confirm` | `false` | let through deletes `mirrors.maxDeletes` held |
-| `command` | `mirror` | `none` only installs `git-issue` on `PATH`, for steps of your own |
-| `args` | | more options for `git issue mirror`: `--dry-run`, `--max-writes 100`, `--confirm` |
+| `command` | `sync` | `none` only installs `git-issue` on `PATH`, for steps of your own |
+| `args` | | more options for `git issue sync`: `--dry-run`, `--max-writes 100`, `--confirm` |
 | `skip-actor` | | a dedicated mirror account's login: runs its own writes start end at once |
 | `fail-on-retry` | `false` | fail on exit 75 instead of a warning |
 | `working-directory` | `.` | the checked-out repository |
@@ -158,9 +158,9 @@ For Forgejo Actions, use the full URL:
 |---|---|
 | `version` | the installed `git-issue` version |
 | `mode` | what the run did: `incremental`, `full`, `issue`, or `none` (nothing to mirror) |
-| `exit-code` | `git issue mirror`'s exit status |
+| `exit-code` | `git issue sync`'s exit status |
 | `changed` | `true` when the run changed something here or on a forge |
-| `result` | `git issue mirror --json`'s result |
+| `result` | `git issue sync --json`'s result |
 
 The job summary shows what came in from each forge, what went out to it
 and what failed.
@@ -182,8 +182,8 @@ and what failed.
    commits.
 5. Runs the mode given ([Modes](#modes)); a run `skip-actor` started
    ends at once, and so does mode `issue` for a pull request's comment.
-6. Runs `git issue mirror trust` and `git issue mirror --json`, which
-   syncs the git remote `git issue sync` uses (`origin`) before and after:
+6. Runs `git issue mirror trust` and `git issue sync --json`, which
+   merges from the git remote (`origin`) first and pushes to it last:
    `refs/issues/*` and the mirror states, so each run goes on from the
    last.
 7. Exit 75 (a rate limit, the write budget, another run going) is a

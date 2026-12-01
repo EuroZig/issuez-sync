@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# git issue mirror in the checked-out repository, set up as a CI run
+# git issue sync in the checked-out repository, set up as a CI run
 # needs it: the tokens, trust, a git identity. Outputs: exit-code,
 # changed, result.
 set -euo pipefail
@@ -41,7 +41,7 @@ if [ -n "$INPUT_SKIP_ACTOR" ] && [ "${GITHUB_ACTOR:-}" = "$INPUT_SKIP_ACTOR" ]; 
     nothing "Started by $INPUT_SKIP_ACTOR, the mirror's own account: nothing to mirror"
 fi
 
-# The issues, each as `git issue mirror --issue` takes it: a URL on a
+# The issues, each as `git issue sync --issue` takes it: a URL on a
 # mirror's forge, <mirror>#<n>, or one here (an ID prefix, #n).
 issues=()
 while IFS= read -r line || [ -n "$line" ]; do
@@ -139,7 +139,7 @@ read -ra args <<<"$INPUT_ARGS"
 for a in ${args[@]+"${args[@]}"}; do [ "$a" = --dry-run ] && dry=true; done
 result="$RUNNER_TEMP/issuez-sync-result.json"
 set +e
-git issue mirror --json ${only[@]+"${only[@]}"} ${args[@]+"${args[@]}"} >"$result"
+git issue sync --json ${only[@]+"${only[@]}"} ${args[@]+"${args[@]}"} >"$result"
 code=$?
 set -e
 out exit-code "$code"
@@ -164,10 +164,10 @@ fi
 case "$code" in
 0) ;;
 75)
-    msg="git issue mirror stopped early (rate limit, write budget or another run); the next run goes on"
+    msg="git issue sync stopped early (rate limit, write budget or another run); the next run goes on"
     if [ "$INPUT_FAIL_ON_RETRY" = true ]; then die "$msg"; fi
     echo "::warning::$msg"
     ;;
-2) die "git issue mirror: the setup (see above), or deletes held by mirrors.maxDeletes" ;;
-*) die "git issue mirror failed (exit $code); what landed stays" ;;
+2) die "git issue sync: the setup (see above), or deletes held by mirrors.maxDeletes" ;;
+*) die "git issue sync failed (exit $code); what landed stays" ;;
 esac

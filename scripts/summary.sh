@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The job summary for a git issue mirror --json result: what came in from
+# The job summary for a git issue sync --json result: what came in from
 # each forge, what went out to it, and what failed.
 # Usage: summary.sh <result.json> <exit code> <dry run: true or false> [<issue URL>]
 set -euo pipefail

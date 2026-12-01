@@ -1,5 +1,5 @@
 name: 'issuez-sync'
-description: 'Install git-native-issuez and keep the repository''s issues and the forges .gitissuez names the same (git issue mirror)'
+description: 'Install git-native-issuez and keep the repository''s issues and the forges .gitissuez names the same (git issue sync)'
 author: 'EuroZig'
 branding:
   icon: 'refresh-cw'
@@ -16,7 +16,7 @@ inputs:
     description: 'The token for mirrors on the forge the workflow runs on (GitHub, or the Forgejo instance) that "tokens" leaves out. Default: the job''s token.'
     default: ${{ github.token }}
   mode:
-    description: 'Required with command mirror. "incremental": what changed on each forge since the last run (every issue once a day). "full": every issue on every forge. "issue": only the issues in "issue".'
+    description: 'Required with command sync. "incremental": what changed on each forge since the last run (every issue once a day). "full": every issue on every forge. "issue": only the issues in "issue".'
   issue:
     description: 'Mode issue: one or more issues (space or line separated): a URL on a mirror''s forge, <mirror>#<n>, or one here (an ID prefix, #n). An issue_comment on a pull request mirrors nothing.'
     default: ''
@@ -27,10 +27,10 @@ inputs:
     description: 'Let through deletes held by mirrors.maxDeletes.'
     default: 'false'
   command:
-    description: '"mirror" runs git issue mirror; "none" only installs git-issue (on PATH).'
-    default: 'mirror'
+    description: '"sync" runs git issue sync; "none" only installs git-issue (on PATH).'
+    default: 'sync'
   args:
-    description: 'More options for git issue mirror, e.g. "--max-writes 100" or "--dry-run".'
+    description: 'More options for git issue sync, e.g. "--max-writes 100" or "--dry-run".'
     default: ''
   skip-actor:
     description: 'A dedicated mirror account''s login: runs its own writes start end at once. Not needed with the job''s token, whose writes start none.'
@@ -56,25 +56,25 @@ outputs:
     description: 'The installed git-issue version.'
     value: ${{ steps.installed.outputs.version }}
   exit-code:
-    description: 'git issue mirror''s exit status: 0 done, 1 something failed, 2 the setup, 75 try again later.'
+    description: 'git issue sync''s exit status: 0 done, 1 something failed, 2 the setup, 75 try again later.'
     value: ${{ steps.mirror.outputs.exit-code }}
   changed:
     description: '"true" when the run changed something here or on a forge.'
     value: ${{ steps.mirror.outputs.changed }}
   result:
-    description: 'git issue mirror --json''s result.'
+    description: 'git issue sync --json''s result.'
     value: ${{ steps.mirror.outputs.result }}
 
 runs:
   using: 'composite'
   steps:
     - name: Check the command
-      if: inputs.command != 'mirror' && inputs.command != 'none'
+      if: inputs.command != 'sync' && inputs.command != 'none'
       shell: bash
       env:
         COMMAND: ${{ inputs.command }}
       run: |
-        echo "::error::command must be mirror or none, not $COMMAND"
+        echo "::error::command must be sync or none, not $COMMAND"
         exit 1
 
     - name: Resolve the version
@@ -138,7 +138,7 @@ runs:
 
     - name: Mirror
       id: mirror
-      if: inputs.command == 'mirror'
+      if: inputs.command == 'sync'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
