@@ -251,15 +251,25 @@ setup.
 
 ## Tokens
 
-- **GitHub**, with the workflow on GitHub: the job's token works with
-  `issues: write`; the mirror's writes show as github-actions[bot]. For a
-  dedicated account, give its token: `github: ${{ secrets.MIRROR_GITHUB_TOKEN }}`.
-- **Codeberg or another Forgejo/Gitea**: a token with issue and repository
-  write access, as a secret; best one limited to the repository. Such a
-  token can't say which account it is: the mirror learns it from its
-  first write, nothing to set.
+The mirror writes as a bot, never as a person: every copy on a forge
+shows as written by the token's account, so a person's token would make
+everyone's issues and comments look like theirs there, fill their
+notifications, and stop working when they leave. People post as
+themselves from their own clones (`git issue sync`); in CI nothing is.
+
+- **GitHub**, with the workflow on GitHub: the job's token, with
+  `issues: write`. Its writes show as github-actions[bot], need no secret
+  and start no workflow, so nothing loops.
+- **Codeberg or another Forgejo/Gitea**: a dedicated account
+  (`acme-mirror`) with a token limited to the repository (issues and
+  repository write), as a secret. Such a token can't say which account it
+  is: the mirror learns it from its first write, nothing to set. Its
+  writes there start that forge's workflows: skip them in the dispatch
+  workflow's `if` (`github.actor != 'acme-mirror'`).
 - **The git remote**: `actions/checkout` leaves the job's token for
   `origin`, so pushing needs `contents: write`.
+
+A person's own token works too, for trying it out.
 
 ## Notes
 
