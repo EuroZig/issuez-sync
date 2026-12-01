@@ -15,9 +15,18 @@ inputs:
   token:
     description: 'The token for mirrors on the forge the workflow runs on (GitHub, or the Forgejo instance) that "tokens" leaves out. Default: the job''s token.'
     default: ${{ github.token }}
-  scope:
-    description: '"auto": on issues and issue_comment events only the event''s issue (git issue mirror --issue), on repository_dispatch the ones in client_payload.issue or .issues, else every issue; "all": every issue always.'
+  mode:
+    description: 'What a run mirrors. "incremental": what changed on each forge since the last run (every issue once a day). "full": every issue on every forge. "issue": the issues in "issue", or the event''s. "auto": from the event: an issue''s event or "issue" set: issue; the schedule "full-schedule" names, or a manual run with the input full: full; else incremental.'
     default: 'auto'
+  issue:
+    description: 'The issues to mirror, one or more (space or line separated): a URL on a mirror''s forge, <mirror>#<n>, or one here (an ID prefix, #n). Mode issue, or auto.'
+    default: ''
+  dry-run:
+    description: 'Show what would change, change nothing. With mode auto also a manual run''s input dry-run.'
+    default: 'false'
+  confirm:
+    description: 'Let through deletes held by mirrors.maxDeletes. With mode auto also a manual run''s input confirm.'
+    default: 'false'
   command:
     description: '"mirror" runs git issue mirror; "none" only installs git-issue (on PATH).'
     default: 'mirror'
@@ -25,7 +34,7 @@ inputs:
     description: 'More options for git issue mirror, e.g. "--max-writes 100" or "--dry-run".'
     default: ''
   full-schedule:
-    description: 'A cron of the workflow''s own schedule, e.g. "41 3 * * *": a run it starts lists every issue on every forge (--full). Others list what changed.'
+    description: 'Mode auto: a cron of the workflow''s own schedule, e.g. "41 3 * * *", whose runs are full. The other schedules'' runs are incremental.'
     default: ''
   skip-actor:
     description: 'A dedicated mirror account''s login: runs its own writes start end at once. Not needed with the job''s token, whose writes start none.'
@@ -44,6 +53,9 @@ inputs:
     default: '41898282+github-actions[bot]@users.noreply.github.com'
 
 outputs:
+  mode:
+    description: 'What the run did: incremental, full, issue, or none (nothing to mirror).'
+    value: ${{ steps.mirror.outputs.mode }}
   version:
     description: 'The installed git-issue version.'
     value: ${{ steps.installed.outputs.version }}
@@ -137,7 +149,10 @@ runs:
         INPUT_TOKENS: ${{ inputs.tokens }}
         INPUT_TOKEN: ${{ inputs.token }}
         INPUT_ARGS: ${{ inputs.args }}
-        INPUT_SCOPE: ${{ inputs.scope }}
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_ISSUE: ${{ inputs.issue }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        INPUT_CONFIRM: ${{ inputs.confirm }}
         INPUT_FULL_SCHEDULE: ${{ inputs.full-schedule }}
         INPUT_SKIP_ACTOR: ${{ inputs.skip-actor }}
         INPUT_FAIL_ON_RETRY: ${{ inputs.fail-on-retry }}

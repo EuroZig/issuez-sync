@@ -3,7 +3,8 @@
 # needs it: the tokens, trust, a git identity. Outputs: exit-code,
 # changed, result.
 set -euo pipefail
-: "${INPUT_TOKENS?}" "${INPUT_TOKEN?}" "${INPUT_ARGS?}" "${INPUT_SCOPE:=auto}"
+: "${INPUT_TOKENS?}" "${INPUT_TOKEN?}" "${INPUT_ARGS?}" "${INPUT_MODE:=auto}"
+: "${INPUT_ISSUE:=}" "${INPUT_DRY_RUN:=false}" "${INPUT_CONFIRM:=false}"
 : "${INPUT_FULL_SCHEDULE:=}" "${INPUT_SKIP_ACTOR:=}"
 
 die() { echo "::error::$*"; exit 1; }
@@ -13,87 +14,142 @@ trim() {
     s=${s#"${s%%[![:space:]]*}"}
     printf '%s' "${s%"${s##*[![:space:]]}"}"
 }
-
-case "$INPUT_SCOPE" in auto | all) ;; *) die "scope must be auto or all, not $INPUT_SCOPE" ;; esac
-
-# A dedicated mirror account's writes start workflows: its own runs end here.
-if [ -n "$INPUT_SKIP_ACTOR" ] && [ "${GITHUB_ACTOR:-}" = "$INPUT_SKIP_ACTOR" ]; then
-    echo "Started by $INPUT_SKIP_ACTOR, the mirror's own account: nothing to mirror"
+nothing() {
+    echo "$1"
+    out mode none
     out exit-code 0
     out changed false
     exit 0
-fi
-
-# What the run is for, from the event: the daily full listing, or the
-# options a manual run was given (workflow_dispatch inputs full, dry-run,
-# confirm, which the workflow declares).
-event_args=()
-if command -v jq >/dev/null && [ -f "${GITHUB_EVENT_PATH:-}" ]; then
-    case "${GITHUB_EVENT_NAME:-}" in
-    schedule)
-        cron=$(trim "$(jq -r '.schedule // empty' "$GITHUB_EVENT_PATH")")
-        full=$(trim "$INPUT_FULL_SCHEDULE")
-        if [ -n "$full" ] && [ "$cron" = "$full" ]; then
-            event_args+=(--full)
-            echo "The full schedule ($cron): every issue on every forge"
-        fi
-        ;;
-    workflow_dispatch)
-        for name in full dry-run confirm; do
-            on=$(jq -r --arg n "$name" '.inputs[$n] // false | tostring' "$GITHUB_EVENT_PATH")
-            if [ "$on" = true ]; then
-                event_args+=("--$name")
-                echo "Run by hand with $name"
-            fi
-        done
-        ;;
+}
+bool() {
+    case "$2" in
+    true | false) ;;
+    *) die "$1 must be true or false, not $2" ;;
     esac
-elif [ -n "$INPUT_FULL_SCHEDULE" ] || [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ]; then
-    echo "::notice::no jq: the run's full schedule and inputs aren't read"
+}
+
+case "$INPUT_MODE" in
+auto | incremental | full | issue) ;;
+*) die "mode must be auto, incremental, full or issue, not $INPUT_MODE" ;;
+esac
+bool dry-run "$INPUT_DRY_RUN"
+bool confirm "$INPUT_CONFIRM"
+
+# A dedicated mirror account's writes start workflows: its own runs end here.
+if [ -n "$INPUT_SKIP_ACTOR" ] && [ "${GITHUB_ACTOR:-}" = "$INPUT_SKIP_ACTOR" ]; then
+    nothing "Started by $INPUT_SKIP_ACTOR, the mirror's own account: nothing to mirror"
 fi
 
-# An issues or issue_comment event names its issue: only that one, read
-# by its number instead of listing every forge. A pull request's comment
-# has nothing to mirror. A repository_dispatch names its issues in
-# client_payload.issue or .issues (another forge's webhook or workflow,
-# docs in README.md); without them, every issue.
-only=()
-if [ "$INPUT_SCOPE" = auto ]; then
+event=${GITHUB_EVENT_PATH:-}
+have_event=false
+if command -v jq >/dev/null && [ -f "$event" ]; then have_event=true; fi
+field() { jq -r "$1" "$event"; }
+
+# The issues to mirror, each as `git issue mirror --issue` takes it: a
+# URL on a mirror's forge, <mirror>#<n>, or one here (an ID prefix, #n).
+issues=()
+add_issue() {
+    local i
+    i=$(trim "$1")
+    [ -n "$i" ] || return 0
+    case "$i" in
+    -*) die "issue: $i isn't an issue" ;;
+    esac
+    issues+=("$i")
+}
+while IFS= read -r line || [ -n "$line" ]; do
+    read -ra words <<<"$line"
+    for i in ${words[@]+"${words[@]}"}; do add_issue "$i"; done
+done <<<"$INPUT_ISSUE"
+
+# The event's issues: an issues or issue_comment event's, a
+# repository_dispatch's client_payload.issue or .issues (another forge's
+# workflow, docs in README.md), a manual run's `issue` input.
+event_issues() {
+    $have_event || return 0
     case "${GITHUB_EVENT_NAME:-}" in
     issues | issue_comment)
-        if command -v jq >/dev/null && [ -f "${GITHUB_EVENT_PATH:-}" ]; then
-            if [ "$(jq -r '.issue.pull_request != null' "$GITHUB_EVENT_PATH")" = true ]; then
-                echo "A pull request's comment: nothing to mirror"
-                out exit-code 0
-                out changed false
-                exit 0
-            fi
-            url=$(jq -r '.issue.html_url // empty' "$GITHUB_EVENT_PATH")
+        if [ "$(field '.issue.pull_request != null')" = true ]; then
+            nothing "A pull request's comment: nothing to mirror"
         fi
-        if [ -n "${url:-}" ]; then
-            only=(--issue "$url")
-            echo "Only the event's issue: $url"
-        else
-            echo "::notice::the event's issue is unknown (no jq?): every issue"
-        fi
+        add_issue "$(field '.issue.html_url // empty')"
         ;;
     repository_dispatch)
-        if command -v jq >/dev/null && [ -f "${GITHUB_EVENT_PATH:-}" ]; then
-            while IFS= read -r u; do
-                [ -n "$u" ] || continue
-                case "$u" in
-                https://*/issues/[0-9]*) ;;
-                *) die "client_payload: $u isn't an issue's URL (https://.../issues/<n>)" ;;
-                esac
-                only+=(--issue "$u")
-                echo "Only the dispatched issue: $u"
-                url=${url:+$url, }$u
-            done < <(jq -r '(.client_payload.issue // empty), (.client_payload.issues // [])[]' \
-                "$GITHUB_EVENT_PATH")
-        fi
+        while IFS= read -r u; do
+            [ -n "$u" ] || continue
+            case "$u" in
+            https://*/issues/[0-9]*) ;;
+            *) die "client_payload: $u isn't an issue's URL (https://.../issues/<n>)" ;;
+            esac
+            add_issue "$u"
+        done < <(field '(.client_payload.issue // empty), (.client_payload.issues // [])[]')
+        ;;
+    workflow_dispatch)
+        add_issue "$(field '.inputs.issue // empty')"
         ;;
     esac
+}
+
+# A manual run's input, when the workflow declares it.
+dispatched() {
+    $have_event && [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ] &&
+        [ "$(jq -r --arg n "$1" '.inputs[$n] // false | tostring' "$event")" = true ]
+}
+
+# auto: what the event says. An issue's event or an `issue` input: those
+# issues; the schedule full-schedule names, or a manual run with `full`:
+# full; else incremental.
+mode=$INPUT_MODE
+if [ "$mode" = auto ]; then
+    [ ${#issues[@]} -gt 0 ] || event_issues
+    if [ ${#issues[@]} -gt 0 ]; then
+        mode=issue
+    else
+        mode=incremental
+        if $have_event; then
+            case "${GITHUB_EVENT_NAME:-}" in
+            schedule)
+                cron=$(trim "$(field '.schedule // empty')")
+                full=$(trim "$INPUT_FULL_SCHEDULE")
+                if [ -n "$full" ] && [ "$cron" = "$full" ]; then mode=full; fi
+                ;;
+            workflow_dispatch)
+                if dispatched full; then mode=full; fi
+                ;;
+            esac
+        elif [ -n "$INPUT_FULL_SCHEDULE" ] || [ "${GITHUB_EVENT_NAME:-}" != schedule ]; then
+            echo "::notice::no jq: the event isn't read, an incremental run"
+        fi
+    fi
+elif [ "$mode" = issue ] && [ ${#issues[@]} -eq 0 ]; then
+    event_issues
+    [ ${#issues[@]} -gt 0 ] || die "mode issue: give the issue (input issue), or run on an issue's event"
 fi
+[ "$mode" = issue ] || [ ${#issues[@]} -eq 0 ] ||
+    die "issue is set: use mode issue or auto, not $mode"
+
+only=()
+case "$mode" in
+issue)
+    for i in "${issues[@]}"; do only+=(--issue "$i"); done
+    url=$(IFS=,; echo "${issues[*]}")
+    echo "Mode issue: ${url//,/, }"
+    ;;
+full)
+    only=(--full)
+    echo "Mode full: every issue on every forge"
+    ;;
+incremental) echo "Mode incremental: what changed on each forge since the last run" ;;
+esac
+dry=$INPUT_DRY_RUN
+confirm=$INPUT_CONFIRM
+if [ "$INPUT_MODE" = auto ]; then
+    if dispatched dry-run; then dry=true; fi
+    if dispatched confirm; then confirm=true; fi
+fi
+if [ "$dry" = true ]; then only+=(--dry-run); fi
+if [ "$confirm" = true ]; then only+=(--confirm); fi
+out mode "$mode"
 
 git rev-parse --git-dir >/dev/null 2>&1 ||
     die "$PWD is not a git repository: check it out first (actions/checkout)"
@@ -148,8 +204,6 @@ done <<<"$INPUT_TOKENS"
 git issue mirror trust
 
 read -ra args <<<"$INPUT_ARGS"
-args+=(${event_args[@]+"${event_args[@]}"})
-dry=false
 for a in ${args[@]+"${args[@]}"}; do [ "$a" = --dry-run ] && dry=true; done
 result="$RUNNER_TEMP/issuez-sync-result.json"
 set +e

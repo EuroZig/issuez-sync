@@ -19,8 +19,9 @@ on:
   schedule:
     - cron: "17 * * * *"         # hourly: what changed, the safety net
     - cron: "41 3 * * *"         # daily: every issue (full-schedule)
-  workflow_dispatch:             # by hand; the action reads these inputs
+  workflow_dispatch:             # by hand; mode auto reads these inputs
     inputs:
+      issue: { description: "Only this issue (URL, <mirror>#<n>, #n)" }
       full: { type: boolean, description: "Every issue on every forge" }
       dry-run: { type: boolean, description: "Show what would change" }
       confirm: { type: boolean, description: "Let held deletes through" }
@@ -69,6 +70,55 @@ For Forgejo Actions, use the full URL:
       - uses: https://github.com/EuroZig/issuez-sync@v1
 ```
 
+## Modes
+
+| `mode` | Runs | For |
+|---|---|---|
+| `incremental` | `git issue mirror`: what changed on each forge since the last run, and every issue once a day | a schedule, the safety net |
+| `full` | `git issue mirror --full`: every issue on every forge | a daily or weekly run: deletes, transfers and reactions don't move an issue's update time |
+| `issue` | `git issue mirror --issue <each>`: those issues only, read by number | an issue's event, a webhook, a manual run |
+| `auto` | one of those, from the event | one workflow for all of it, as above |
+
+`auto` decides like this:
+
+1. `issue` given, an `issues` or `issue_comment` event (a pull request's
+   comment ends the run), a `repository_dispatch` with
+   `client_payload.issue` / `.issues`, or a manual run's `issue` input:
+   `issue`.
+2. The schedule `full-schedule` names, or a manual run with `full`:
+   `full`.
+3. Anything else: `incremental`.
+
+In `auto`, a manual run's `dry-run` and `confirm` inputs count too. Set
+`mode` yourself to take the decision over, e.g. a workflow of its own for
+the nightly full run:
+
+```yaml
+on:
+  schedule: [{ cron: "41 3 * * *" }]
+concurrency:
+  group: issuez-sync             # the same group: never at once with the others
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EuroZig/issuez-sync@v1
+        with:
+          mode: full
+          tokens: |
+            codeberg: ${{ secrets.CODEBERG_TOKEN }}
+```
+
+or a step for issues another job found:
+
+```yaml
+      - uses: EuroZig/issuez-sync@v1
+        with:
+          mode: issue
+          issue: ${{ steps.find.outputs.issues }}
+```
+
 ## Inputs
 
 | Input | Default | |
@@ -76,10 +126,13 @@ For Forgejo Actions, use the full URL:
 | `version` | `latest` | `latest` (the latest release), a release (`0.6.0`), or `HEAD` (built from main) |
 | `tokens` | | one `<mirror>: <token>` per line, by the mirror's name in `.gitissuez` |
 | `token` | the job's token | for mirrors on the forge the workflow runs on that `tokens` leaves out |
-| `scope` | `auto` | `auto`: on `issues` and `issue_comment` events only the event's issue, on `repository_dispatch` the ones in `client_payload.issue` / `.issues`, else every issue; `all`: every issue |
+| `mode` | `auto` | `incremental`, `full`, `issue` or `auto` ([Modes](#modes)) |
+| `issue` | | the issues for mode `issue` (space or line separated): a URL on a mirror's forge, `<mirror>#<n>`, or one here (ID prefix, `#n`) |
+| `dry-run` | `false` | show what would change, change nothing |
+| `confirm` | `false` | let through deletes `mirrors.maxDeletes` held |
 | `command` | `mirror` | `none` only installs `git-issue` on `PATH`, for steps of your own |
 | `args` | | more options for `git issue mirror`: `--dry-run`, `--max-writes 100`, `--confirm` |
-| `full-schedule` | | a cron of the workflow's `schedule`: the runs it starts list every issue (`--full`) |
+| `full-schedule` | | mode `auto`: a cron of the workflow's `schedule` whose runs are `full` |
 | `skip-actor` | | a dedicated mirror account's login: runs its own writes start end at once |
 | `fail-on-retry` | `false` | fail on exit 75 instead of a warning |
 | `working-directory` | `.` | the checked-out repository |
@@ -90,6 +143,7 @@ For Forgejo Actions, use the full URL:
 | Output | |
 |---|---|
 | `version` | the installed `git-issue` version |
+| `mode` | what the run did: `incremental`, `full`, `issue`, or `none` (nothing to mirror) |
 | `exit-code` | `git issue mirror`'s exit status |
 | `changed` | `true` when the run changed something here or on a forge |
 | `result` | `git issue mirror --json`'s result |
@@ -112,12 +166,8 @@ and what failed.
    for the instance on Forgejo and Gitea.
 4. Sets a git identity when the repository has none: the mirror writes
    commits.
-5. On an `issues` or `issue_comment` event, takes the event's issue (a
-   pull request's comment has nothing to mirror: the step ends there); on
-   a `repository_dispatch`, the issues in its `client_payload`. A run
-   `full-schedule` started lists every issue; one run by hand takes the
-   `workflow_dispatch` inputs `full`, `dry-run` and `confirm`, when the
-   workflow declares them. A run `skip-actor` started ends at once.
+5. Picks the run's mode ([Modes](#modes)); a run `skip-actor` started
+   ends at once.
 6. Runs `git issue mirror trust` and `git issue mirror --json`, which
    syncs the git remote `git issue sync` uses (`origin`) before and after:
    `refs/issues/*` and the mirror states, so each run goes on from the
@@ -171,18 +221,18 @@ Each forge's issue events start a run for that issue:
 A scheduled run is cheap: it lists only the issues updated on each forge
 since the last run (one page each when little changed), and every issue
 once a day, for what doesn't move an issue's update time there (deletes,
-transfers, reactions). `full-schedule` puts that full listing at an hour
-of your choosing, on a cron of its own; the hourly runs still do it when
+transfers, reactions). A `full` run (`full-schedule`) puts that full
+listing at an hour of your choosing; the hourly runs still do it when
 that run was skipped (a run waiting in the `concurrency` group is
 replaced by a newer one).
 
 ## By hand
 
-**Run workflow** with the inputs the workflow declares: `dry-run` shows
-in the job summary what would come in and go out, per forge; `full`
-lists every issue; `confirm` lets through the deletes
-`mirrors.maxDeletes` held (the run that held them failed with exit 2).
-Do a dry run first on a new setup.
+**Run workflow** with the inputs the workflow declares (mode `auto`):
+`issue` mirrors that one; `dry-run` shows in the job summary what would
+come in and go out, per forge; `full` lists every issue; `confirm` lets
+through the deletes `mirrors.maxDeletes` held (the run that held them
+failed with exit 2). Do a dry run first on a new setup.
 
 ## Tokens
 
