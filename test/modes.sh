@@ -63,5 +63,14 @@ check "dry-run, confirm and args" 0 "sync --json --dry-run --confirm --max-write
     workflow_dispatch '{}' INPUT_MODE=incremental INPUT_DRY_RUN=true INPUT_CONFIRM=true \
     INPUT_ARGS="--max-writes 5"
 check "dry-run not a boolean" 1 - workflow_dispatch '{}' INPUT_MODE=full INPUT_DRY_RUN=yes
+check "logins" 0 "sync --json" push '{}' INPUT_MODE=incremental INPUT_LOGINS="github: mirror-bot"
+login=$(git -C "$tmp/repo" config issue.mirror.github.login)
+if [ "$login" != mirror-bot ]; then
+    echo "FAIL logins: issue.mirror.github.login is '$login'"
+    failed=1
+else
+    echo "ok   logins set the mirror's login"
+fi
+check "a login that isn't one" 1 - push '{}' INPUT_MODE=incremental INPUT_LOGINS="github: -x"
 check "skip-actor" 0 - issues '{}' INPUT_MODE=issue INPUT_ISSUE="$issue" GITHUB_ACTOR=acme-mirror
 exit "$failed"
