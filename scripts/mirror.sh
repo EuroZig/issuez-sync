@@ -156,6 +156,15 @@ if [ -s "$result" ] && command -v jq >/dev/null; then
         + [.pushed[] | .writes] | add // 0 | . > 0' "$result")
     out changed "$changed"
     "$GITHUB_ACTION_PATH/scripts/summary.sh" "$result" "$code" "$dry" "${url:-}" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+    # What failed, in the log too: the summary isn't in it.
+    jq -r '
+        ((.failures // [])[] | "\(.target): \(.error)\(if .problem then ": " + .problem else "" end)"),
+        ((.pushed // [])[] | .repository as $r | (.failures // [])[] |
+            "\($r) \(.id // "") #\(.number // "-"): \(.error)\(if .problem then ": " + .problem else "" end)"),
+        ((.pushed // [])[] | select(.stopped) | "\(.repository): stopped: \(.stopped) \(.problem // "")"),
+        (select(.stopped) | "stopped: \(.stopped) \(.problem // "")"),
+        ((.held // [])[] | "held: \(.)")
+    ' "$result" 2>/dev/null | while IFS= read -r line; do echo "::error::$line"; done
 elif [ -s "$result" ]; then
     { echo '### issuez-sync'; echo; echo '```json'; cat "$result"; echo '```'; } \
         >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
