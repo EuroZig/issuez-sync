@@ -3,9 +3,8 @@
 # needs it: the tokens, trust, a git identity. Outputs: exit-code,
 # changed, result.
 set -euo pipefail
-: "${INPUT_TOKENS?}" "${INPUT_TOKEN?}" "${INPUT_ARGS?}" "${INPUT_MODE:=auto}"
-: "${INPUT_ISSUE:=}" "${INPUT_DRY_RUN:=false}" "${INPUT_CONFIRM:=false}"
-: "${INPUT_FULL_SCHEDULE:=}" "${INPUT_SKIP_ACTOR:=}"
+: "${INPUT_TOKENS?}" "${INPUT_TOKEN?}" "${INPUT_ARGS?}" "${INPUT_MODE:=}"
+: "${INPUT_ISSUE:=}" "${INPUT_DRY_RUN:=false}" "${INPUT_CONFIRM:=false}" "${INPUT_SKIP_ACTOR:=}"
 
 die() { echo "::error::$*"; exit 1; }
 out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
@@ -29,9 +28,11 @@ bool() {
 }
 
 case "$INPUT_MODE" in
-auto | incremental | full | issue) ;;
-*) die "mode must be auto, incremental, full or issue, not $INPUT_MODE" ;;
+incremental | full | issue) ;;
+'') die "mode is required: incremental, full or issue" ;;
+*) die "mode must be incremental, full or issue, not $INPUT_MODE" ;;
 esac
+mode=$INPUT_MODE
 bool dry-run "$INPUT_DRY_RUN"
 bool confirm "$INPUT_CONFIRM"
 
@@ -40,115 +41,46 @@ if [ -n "$INPUT_SKIP_ACTOR" ] && [ "${GITHUB_ACTOR:-}" = "$INPUT_SKIP_ACTOR" ]; 
     nothing "Started by $INPUT_SKIP_ACTOR, the mirror's own account: nothing to mirror"
 fi
 
-event=${GITHUB_EVENT_PATH:-}
-have_event=false
-if command -v jq >/dev/null && [ -f "$event" ]; then have_event=true; fi
-field() { jq -r "$1" "$event"; }
-
-# The issues to mirror, each as `git issue mirror --issue` takes it: a
-# URL on a mirror's forge, <mirror>#<n>, or one here (an ID prefix, #n).
+# The issues, each as `git issue mirror --issue` takes it: a URL on a
+# mirror's forge, <mirror>#<n>, or one here (an ID prefix, #n).
 issues=()
-add_issue() {
-    local i
-    i=$(trim "$1")
-    [ -n "$i" ] || return 0
-    case "$i" in
-    -*) die "issue: $i isn't an issue" ;;
-    esac
-    issues+=("$i")
-}
 while IFS= read -r line || [ -n "$line" ]; do
     read -ra words <<<"$line"
-    for i in ${words[@]+"${words[@]}"}; do add_issue "$i"; done
+    for i in ${words[@]+"${words[@]}"}; do
+        case "$i" in
+        -*) die "issue: $i isn't an issue" ;;
+        esac
+        issues+=("$i")
+    done
 done <<<"$INPUT_ISSUE"
-
-# The event's issues: an issues or issue_comment event's, a
-# repository_dispatch's client_payload.issue or .issues (another forge's
-# workflow, docs in README.md), a manual run's `issue` input.
-event_issues() {
-    $have_event || return 0
-    case "${GITHUB_EVENT_NAME:-}" in
-    issues | issue_comment)
-        if [ "$(field '.issue.pull_request != null')" = true ]; then
-            nothing "A pull request's comment: nothing to mirror"
-        fi
-        add_issue "$(field '.issue.html_url // empty')"
-        ;;
-    repository_dispatch)
-        while IFS= read -r u; do
-            [ -n "$u" ] || continue
-            case "$u" in
-            https://*/issues/[0-9]*) ;;
-            *) die "client_payload: $u isn't an issue's URL (https://.../issues/<n>)" ;;
-            esac
-            add_issue "$u"
-        done < <(field '(.client_payload.issue // empty), (.client_payload.issues // [])[]')
-        ;;
-    workflow_dispatch)
-        add_issue "$(field '.inputs.issue // empty')"
-        ;;
-    esac
-}
-
-# A manual run's input, when the workflow declares it.
-dispatched() {
-    $have_event && [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ] &&
-        [ "$(jq -r --arg n "$1" '.inputs[$n] // false | tostring' "$event")" = true ]
-}
-
-# auto: what the event says. An issue's event or an `issue` input: those
-# issues; the schedule full-schedule names, or a manual run with `full`:
-# full; else incremental.
-mode=$INPUT_MODE
-if [ "$mode" = auto ]; then
-    [ ${#issues[@]} -gt 0 ] || event_issues
-    if [ ${#issues[@]} -gt 0 ]; then
-        mode=issue
-    else
-        mode=incremental
-        if $have_event; then
-            case "${GITHUB_EVENT_NAME:-}" in
-            schedule)
-                cron=$(trim "$(field '.schedule // empty')")
-                full=$(trim "$INPUT_FULL_SCHEDULE")
-                if [ -n "$full" ] && [ "$cron" = "$full" ]; then mode=full; fi
-                ;;
-            workflow_dispatch)
-                if dispatched full; then mode=full; fi
-                ;;
-            esac
-        elif [ -n "$INPUT_FULL_SCHEDULE" ] || [ "${GITHUB_EVENT_NAME:-}" != schedule ]; then
-            echo "::notice::no jq: the event isn't read, an incremental run"
-        fi
-    fi
-elif [ "$mode" = issue ] && [ ${#issues[@]} -eq 0 ]; then
-    event_issues
-    [ ${#issues[@]} -gt 0 ] || die "mode issue: give the issue (input issue), or run on an issue's event"
-fi
-[ "$mode" = issue ] || [ ${#issues[@]} -eq 0 ] ||
-    die "issue is set: use mode issue or auto, not $mode"
 
 only=()
 case "$mode" in
 issue)
+    # issue_comment fires for pull requests too: nothing to mirror there.
+    if [ "${GITHUB_EVENT_NAME:-}" = issue_comment ] && command -v jq >/dev/null &&
+        [ -f "${GITHUB_EVENT_PATH:-}" ] &&
+        [ "$(jq -r '.issue.pull_request != null' "$GITHUB_EVENT_PATH")" = true ]; then
+        nothing "A pull request's comment: nothing to mirror"
+    fi
+    [ ${#issues[@]} -gt 0 ] || die "mode issue: issue names none"
     for i in "${issues[@]}"; do only+=(--issue "$i"); done
     url=$(IFS=,; echo "${issues[*]}")
     echo "Mode issue: ${url//,/, }"
     ;;
 full)
+    [ ${#issues[@]} -eq 0 ] || die "issue is set: it takes mode issue, not full"
     only=(--full)
     echo "Mode full: every issue on every forge"
     ;;
-incremental) echo "Mode incremental: what changed on each forge since the last run" ;;
+incremental)
+    [ ${#issues[@]} -eq 0 ] || die "issue is set: it takes mode issue, not incremental"
+    echo "Mode incremental: what changed on each forge since the last run"
+    ;;
 esac
 dry=$INPUT_DRY_RUN
-confirm=$INPUT_CONFIRM
-if [ "$INPUT_MODE" = auto ]; then
-    if dispatched dry-run; then dry=true; fi
-    if dispatched confirm; then confirm=true; fi
-fi
 if [ "$dry" = true ]; then only+=(--dry-run); fi
-if [ "$confirm" = true ]; then only+=(--confirm); fi
+if [ "$INPUT_CONFIRM" = true ]; then only+=(--confirm); fi
 out mode "$mode"
 
 git rev-parse --git-dir >/dev/null 2>&1 ||

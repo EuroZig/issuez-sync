@@ -58,6 +58,7 @@ jobs:
         id: run
         continue-on-error: true
         with:
+          mode: incremental
           working-directory: ${{ runner.temp }}/empty
       - name: the step failed
         env:

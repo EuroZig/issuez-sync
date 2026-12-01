@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# scripts/mirror.sh's choice of run, against a stub git-issue that
-# records its arguments: each case's event, inputs and the command run.
+# scripts/mirror.sh's run for each mode and its inputs, against a stub
+# git-issue that records its arguments.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
@@ -28,9 +28,8 @@ check() {
     (cd "$tmp/repo" && env PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" \
         GITHUB_OUTPUT="$tmp/out" GITHUB_EVENT_NAME="$ev" GITHUB_EVENT_PATH="$tmp/event.json" \
         GITHUB_ACTOR=octo RUNNER_TEMP="$tmp" GITHUB_ACTION_PATH="$here" \
-        INPUT_TOKENS= INPUT_TOKEN= INPUT_ARGS= INPUT_MODE=auto INPUT_ISSUE= \
-        INPUT_DRY_RUN=false INPUT_CONFIRM=false INPUT_FULL_SCHEDULE="41 3 * * *" \
-        INPUT_SKIP_ACTOR=acme-mirror INPUT_FAIL_ON_RETRY=false \
+        INPUT_TOKENS= INPUT_TOKEN= INPUT_ARGS= INPUT_MODE= INPUT_ISSUE= \
+        INPUT_DRY_RUN=false INPUT_CONFIRM=false INPUT_SKIP_ACTOR=acme-mirror INPUT_FAIL_ON_RETRY=false \
         INPUT_GIT_USER_NAME=x INPUT_GIT_USER_EMAIL=x@example.org \
         "$@" bash "$here/scripts/mirror.sh" >"$tmp/log" 2>&1) || code=$?
     local got
@@ -46,34 +45,23 @@ check() {
 }
 
 issue=https://github.com/acme/app/issues/3
-check "auto: the full schedule" 0 "mirror --json --full" schedule '{"schedule":"41 3 * * *"}'
-check "auto: another schedule" 0 "mirror --json" schedule '{"schedule":"17 * * * *"}'
-check "auto: an issue's event" 0 "mirror --json --issue $issue" issues "{\"issue\":{\"html_url\":\"$issue\"}}"
-check "auto: a pull request's comment" 0 - issue_comment \
-    "{\"issue\":{\"html_url\":\"$issue\",\"pull_request\":{}}}"
-check "auto: dispatched issues" 0 \
-    "mirror --json --issue https://codeberg.org/a/b/issues/5 --issue https://codeberg.org/a/b/issues/6" \
-    repository_dispatch \
-    '{"client_payload":{"issues":["https://codeberg.org/a/b/issues/5","https://codeberg.org/a/b/issues/6"]}}'
-check "auto: a dispatched non-URL" 1 - repository_dispatch '{"client_payload":{"issue":"--full"}}'
-check "auto: by hand, full and dry-run" 0 "mirror --json --full --dry-run" workflow_dispatch \
-    '{"inputs":{"full":"true","dry-run":true}}'
-check "auto: by hand, one issue" 0 "mirror --json --issue #12" workflow_dispatch \
-    '{"inputs":{"issue":"#12"}}'
-check "auto: by hand, nothing" 0 "mirror --json" workflow_dispatch '{"inputs":{}}'
-check "auto: issue given" 0 "mirror --json --issue github#3" push '{}' INPUT_ISSUE="github#3"
-check "full on an issue's event" 0 "mirror --json --full" issues \
-    "{\"issue\":{\"html_url\":\"$issue\"}}" INPUT_MODE=full
-check "incremental on the full schedule" 0 "mirror --json" schedule \
-    '{"schedule":"41 3 * * *"}' INPUT_MODE=incremental
+check "incremental" 0 "mirror --json" schedule '{}' INPUT_MODE=incremental
+check "full" 0 "mirror --json --full" schedule '{}' INPUT_MODE=full
+check "issue" 0 "mirror --json --issue $issue" issues '{}' INPUT_MODE=issue INPUT_ISSUE="$issue"
 check "issue, several, globs kept" 0 "mirror --json --issue codeberg#5 --issue 8a1c --issue *" \
-    schedule '{}' INPUT_MODE=issue INPUT_ISSUE="codeberg#5
+    repository_dispatch '{}' INPUT_MODE=issue INPUT_ISSUE="codeberg#5
  8a1c *"
-check "issue without one" 1 - schedule '{}' INPUT_MODE=issue
-check "issue with mode full" 1 - schedule '{}' INPUT_MODE=full INPUT_ISSUE="#3"
-check "an option as an issue" 1 - push '{}' INPUT_ISSUE=-x
-check "an unknown mode" 1 - push '{}' INPUT_MODE=bogus
-check "dry-run and args" 0 "mirror --json --dry-run --max-writes 5" push '{}' \
-    INPUT_MODE=incremental INPUT_DRY_RUN=true INPUT_ARGS="--max-writes 5"
-check "skip-actor" 0 - issues "{\"issue\":{\"html_url\":\"$issue\"}}" GITHUB_ACTOR=acme-mirror
+check "issue: a pull request's comment" 0 - issue_comment '{"issue":{"pull_request":{}}}' \
+    INPUT_MODE=issue INPUT_ISSUE=https://github.com/acme/app/pull/4
+check "issue: none named" 1 - workflow_dispatch '{}' INPUT_MODE=issue
+check "issue: an option" 1 - workflow_dispatch '{}' INPUT_MODE=issue INPUT_ISSUE=--full
+check "full with an issue" 1 - schedule '{}' INPUT_MODE=full INPUT_ISSUE="#3"
+check "incremental with an issue" 1 - schedule '{}' INPUT_MODE=incremental INPUT_ISSUE="#3"
+check "no mode" 1 - schedule '{}'
+check "an unknown mode" 1 - schedule '{}' INPUT_MODE=auto
+check "dry-run, confirm and args" 0 "mirror --json --dry-run --confirm --max-writes 5" \
+    workflow_dispatch '{}' INPUT_MODE=incremental INPUT_DRY_RUN=true INPUT_CONFIRM=true \
+    INPUT_ARGS="--max-writes 5"
+check "dry-run not a boolean" 1 - workflow_dispatch '{}' INPUT_MODE=full INPUT_DRY_RUN=yes
+check "skip-actor" 0 - issues '{}' INPUT_MODE=issue INPUT_ISSUE="$issue" GITHUB_ACTOR=acme-mirror
 exit "$failed"
