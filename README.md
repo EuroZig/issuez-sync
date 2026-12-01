@@ -141,7 +141,6 @@ For Forgejo Actions, use the full URL:
 | `version` | `latest` | `latest` (the latest release), a release (`0.6.0`), or `HEAD` (built from main) |
 | `ref` | `main` | with `version: HEAD`, the branch to build, e.g. a pull request's |
 | `tokens` | | one `<mirror>: <token>` per line, by the mirror's name in `.gitissuez` |
-| `logins` | | one `<mirror>: <login>` per line: the account a mirror's token is, for one that can't say (a Forgejo token limited to the repository) |
 | `token` | the job's token | for mirrors on the forge the workflow runs on that `tokens` leaves out |
 | `mode` | (required) | `incremental`, `full` or `issue` ([Modes](#modes)) |
 | `issue` | | mode `issue`: the issues (space or line separated), each a URL on a mirror's forge, `<mirror>#<n>`, or one here (ID prefix, `#n`) |
@@ -256,15 +255,9 @@ setup.
   `issues: write`; the mirror's writes show as github-actions[bot]. For a
   dedicated account, give its token: `github: ${{ secrets.MIRROR_GITHUB_TOKEN }}`.
 - **Codeberg or another Forgejo/Gitea**: a token with issue and repository
-  write access, as a secret. Best one limited to the repository: it
-  can't say which account it is, so name it in `logins`:
-
-  ```yaml
-          tokens: |
-            codeberg: ${{ secrets.CODEBERG_TOKEN }}
-          logins: |
-            codeberg: mirror-bot
-  ```
+  write access, as a secret; best one limited to the repository. Such a
+  token can't say which account it is: the mirror learns it from its
+  first write, nothing to set.
 - **The git remote**: `actions/checkout` leaves the job's token for
   `origin`, so pushing needs `contents: write`.
 

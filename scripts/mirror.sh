@@ -5,7 +5,6 @@
 set -euo pipefail
 : "${INPUT_TOKENS?}" "${INPUT_TOKEN?}" "${INPUT_ARGS?}" "${INPUT_MODE:=}"
 : "${INPUT_ISSUE:=}" "${INPUT_DRY_RUN:=false}" "${INPUT_CONFIRM:=false}" "${INPUT_SKIP_ACTOR:=}"
-: "${INPUT_LOGINS:=}"
 
 die() { echo "::error::$*"; exit 1; }
 out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
@@ -133,22 +132,6 @@ while IFS= read -r line || [ -n "$line" ]; do
     export "ISSUEZ_SYNC_TOKEN_$n=$token"
     git config "issue.mirror.$name.tokenEnv" "ISSUEZ_SYNC_TOKEN_$n"
 done <<<"$INPUT_TOKENS"
-
-# The account of a token that can't say (Forgejo's limited to the
-# repository): the mirror must know its own posts.
-while IFS= read -r line || [ -n "$line" ]; do
-    line=$(trim "$line")
-    [ -n "$line" ] && [ "${line:0:1}" != "#" ] || continue
-    [ "${line#*:}" != "$line" ] || die "logins: one \"<mirror>: <login>\" per line"
-    name=$(trim "${line%%:*}")
-    login=$(trim "${line#*:}")
-    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "logins: \"$name\" isn't a mirror name"
-    [[ "$login" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*(\[bot\])?$ ]] || die "logins: \"$login\" isn't a login"
-    git config -f .gitissuez --get "mirror.$name.url" >/dev/null ||
-        echo "::warning::logins: .gitissuez has no [mirror \"$name\"]"
-    git config "issue.mirror.$name.login" "$login"
-    echo "$name writes as $login"
-done <<<"$INPUT_LOGINS"
 
 git issue mirror trust
 

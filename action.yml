@@ -15,9 +15,6 @@ inputs:
   tokens:
     description: 'One "<mirror>: <token>" per line, by the mirror''s name in .gitissuez, e.g. "codeberg: " and the secret that holds Codeberg''s token.'
     default: ''
-  logins:
-    description: 'One "<mirror>: <login>" per line: the account a mirror''s token is, for a token that can''t say, e.g. a Forgejo (Codeberg) token limited to the repository.'
-    default: ''
   token:
     description: 'The token for mirrors on the forge the workflow runs on (GitHub, or the Forgejo instance) that "tokens" leaves out. Default: the job''s token.'
     default: ${{ github.token }}
@@ -150,7 +147,6 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         INPUT_TOKENS: ${{ inputs.tokens }}
-        INPUT_LOGINS: ${{ inputs.logins }}
         INPUT_TOKEN: ${{ inputs.token }}
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_MODE: ${{ inputs.mode }}
