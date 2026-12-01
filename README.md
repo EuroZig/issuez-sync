@@ -139,6 +139,7 @@ For Forgejo Actions, use the full URL:
 | Input | Default | |
 |---|---|---|
 | `version` | `latest` | `latest` (the latest release), a release (`0.6.0`), or `HEAD` (built from main) |
+| `ref` | `main` | with `version: HEAD`, the branch to build, e.g. a pull request's |
 | `tokens` | | one `<mirror>: <token>` per line, by the mirror's name in `.gitissuez` |
 | `token` | the job's token | for mirrors on the forge the workflow runs on that `tokens` leaves out |
 | `mode` | (required) | `incremental`, `full` or `issue` ([Modes](#modes)) |

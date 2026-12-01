@@ -22,9 +22,12 @@ root="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/issuez-sync"
 version=${INPUT_VERSION:-latest}
 
 if [ "$version" = HEAD ]; then
-    sha=$(git ls-remote "https://github.com/$repo" refs/heads/main | cut -f1)
-    [ -n "$sha" ] || die "could not find $repo's main"
-    echo "HEAD is $sha"
+    ref=${INPUT_REF:-main}
+    [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] && [[ "$ref" != -* ]] ||
+        die "ref must be a branch name, not $ref"
+    sha=$(git ls-remote "https://github.com/$repo" "refs/heads/$ref" | cut -f1)
+    [ -n "$sha" ] || die "could not find $repo's branch $ref"
+    echo "HEAD of $ref is $sha"
     out kind head
     out version HEAD
     out sha "$sha"

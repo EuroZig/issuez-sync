@@ -9,6 +9,9 @@ inputs:
   version:
     description: 'git-native-issuez to run: "latest" (the latest release), a release ("0.6.0"), or "HEAD" (built from main, cached by commit).'
     default: 'latest'
+  ref:
+    description: 'With version HEAD: the branch of EuroZig/git-native-issuez to build, e.g. a pull request''s.'
+    default: 'main'
   tokens:
     description: 'One "<mirror>: <token>" per line, by the mirror''s name in .gitissuez, e.g. "codeberg: ${{ secrets.CODEBERG_TOKEN }}".'
     default: ''
@@ -82,6 +85,7 @@ runs:
       shell: bash
       env:
         INPUT_VERSION: ${{ inputs.version }}
+        INPUT_REF: ${{ inputs.ref }}
       run: '"$GITHUB_ACTION_PATH/scripts/resolve.sh"'
 
     - name: Restore the HEAD build
