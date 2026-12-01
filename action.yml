@@ -24,6 +24,12 @@ inputs:
   args:
     description: 'More options for git issue mirror, e.g. "--max-writes 100" or "--dry-run".'
     default: ''
+  full-schedule:
+    description: 'A cron of the workflow''s own schedule, e.g. "41 3 * * *": a run it starts lists every issue on every forge (--full). Others list what changed.'
+    default: ''
+  skip-actor:
+    description: 'A dedicated mirror account''s login: runs its own writes start end at once. Not needed with the job''s token, whose writes start none.'
+    default: ''
   fail-on-retry:
     description: 'Fail the step on exit 75 (rate limit, write budget, another run going), which the next run goes on from. Default: a warning.'
     default: 'false'
@@ -132,6 +138,8 @@ runs:
         INPUT_TOKEN: ${{ inputs.token }}
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_SCOPE: ${{ inputs.scope }}
+        INPUT_FULL_SCHEDULE: ${{ inputs.full-schedule }}
+        INPUT_SKIP_ACTOR: ${{ inputs.skip-actor }}
         INPUT_FAIL_ON_RETRY: ${{ inputs.fail-on-retry }}
         INPUT_GIT_USER_NAME: ${{ inputs.git-user-name }}
         INPUT_GIT_USER_EMAIL: ${{ inputs.git-user-email }}

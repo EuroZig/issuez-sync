@@ -4,6 +4,7 @@
 # changed, result.
 set -euo pipefail
 : "${INPUT_TOKENS?}" "${INPUT_TOKEN?}" "${INPUT_ARGS?}" "${INPUT_SCOPE:=auto}"
+: "${INPUT_FULL_SCHEDULE:=}" "${INPUT_SKIP_ACTOR:=}"
 
 die() { echo "::error::$*"; exit 1; }
 out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
@@ -14,6 +15,42 @@ trim() {
 }
 
 case "$INPUT_SCOPE" in auto | all) ;; *) die "scope must be auto or all, not $INPUT_SCOPE" ;; esac
+
+# A dedicated mirror account's writes start workflows: its own runs end here.
+if [ -n "$INPUT_SKIP_ACTOR" ] && [ "${GITHUB_ACTOR:-}" = "$INPUT_SKIP_ACTOR" ]; then
+    echo "Started by $INPUT_SKIP_ACTOR, the mirror's own account: nothing to mirror"
+    out exit-code 0
+    out changed false
+    exit 0
+fi
+
+# What the run is for, from the event: the daily full listing, or the
+# options a manual run was given (workflow_dispatch inputs full, dry-run,
+# confirm, which the workflow declares).
+event_args=()
+if command -v jq >/dev/null && [ -f "${GITHUB_EVENT_PATH:-}" ]; then
+    case "${GITHUB_EVENT_NAME:-}" in
+    schedule)
+        cron=$(trim "$(jq -r '.schedule // empty' "$GITHUB_EVENT_PATH")")
+        full=$(trim "$INPUT_FULL_SCHEDULE")
+        if [ -n "$full" ] && [ "$cron" = "$full" ]; then
+            event_args+=(--full)
+            echo "The full schedule ($cron): every issue on every forge"
+        fi
+        ;;
+    workflow_dispatch)
+        for name in full dry-run confirm; do
+            on=$(jq -r --arg n "$name" '.inputs[$n] // false | tostring' "$GITHUB_EVENT_PATH")
+            if [ "$on" = true ]; then
+                event_args+=("--$name")
+                echo "Run by hand with $name"
+            fi
+        done
+        ;;
+    esac
+elif [ -n "$INPUT_FULL_SCHEDULE" ] || [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ]; then
+    echo "::notice::no jq: the run's full schedule and inputs aren't read"
+fi
 
 # An issues or issue_comment event names its issue: only that one, read
 # by its number instead of listing every forge. A pull request's comment
@@ -111,6 +148,7 @@ done <<<"$INPUT_TOKENS"
 git issue mirror trust
 
 read -ra args <<<"$INPUT_ARGS"
+args+=(${event_args[@]+"${event_args[@]}"})
 dry=false
 for a in ${args[@]+"${args[@]}"}; do [ "$a" = --dry-run ] && dry=true; done
 result="$RUNNER_TEMP/issuez-sync-result.json"

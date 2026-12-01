@@ -7,15 +7,23 @@ from a GitHub Actions or Forgejo Actions workflow: installs
 
 ## Usage
 
+`.github/workflows/issuez.yml`:
+
 ```yaml
-name: issues
+name: issuez
 on:
-  issues:
+  issues:                        # GitHub: the event's issue
   issue_comment:
-  repository_dispatch:
+  repository_dispatch:           # another forge: its issue (see below)
     types: [issuez-sync]
-  schedule: [{ cron: "17 * * * *" }]   # the safety net, see below
-  workflow_dispatch:
+  schedule:
+    - cron: "17 * * * *"         # hourly: what changed, the safety net
+    - cron: "41 3 * * *"         # daily: every issue (full-schedule)
+  workflow_dispatch:             # by hand; the action reads these inputs
+    inputs:
+      full: { type: boolean, description: "Every issue on every forge" }
+      dry-run: { type: boolean, description: "Show what would change" }
+      confirm: { type: boolean, description: "Let held deletes through" }
 
 permissions:
   contents: write   # push refs/issues/* and the mirror states
@@ -28,10 +36,12 @@ concurrency:
 jobs:
   mirror:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: EuroZig/issuez-sync@v1
         with:
+          full-schedule: "41 3 * * *"
           tokens: |
             codeberg: ${{ secrets.CODEBERG_TOKEN }}
 ```
@@ -69,6 +79,8 @@ For Forgejo Actions, use the full URL:
 | `scope` | `auto` | `auto`: on `issues` and `issue_comment` events only the event's issue, on `repository_dispatch` the ones in `client_payload.issue` / `.issues`, else every issue; `all`: every issue |
 | `command` | `mirror` | `none` only installs `git-issue` on `PATH`, for steps of your own |
 | `args` | | more options for `git issue mirror`: `--dry-run`, `--max-writes 100`, `--confirm` |
+| `full-schedule` | | a cron of the workflow's `schedule`: the runs it starts list every issue (`--full`) |
+| `skip-actor` | | a dedicated mirror account's login: runs its own writes start end at once |
 | `fail-on-retry` | `false` | fail on exit 75 instead of a warning |
 | `working-directory` | `.` | the checked-out repository |
 | `git-user-name`, `git-user-email` | github-actions[bot] | who issues are written as, when the repository has no git identity |
@@ -102,7 +114,10 @@ and what failed.
    commits.
 5. On an `issues` or `issue_comment` event, takes the event's issue (a
    pull request's comment has nothing to mirror: the step ends there); on
-   a `repository_dispatch`, the issues in its `client_payload`.
+   a `repository_dispatch`, the issues in its `client_payload`. A run
+   `full-schedule` started lists every issue; one run by hand takes the
+   `workflow_dispatch` inputs `full`, `dry-run` and `confirm`, when the
+   workflow declares them. A run `skip-actor` started ends at once.
 6. Runs `git issue mirror trust` and `git issue mirror --json`, which
    syncs the git remote `git issue sync` uses (`origin`) before and after:
    `refs/issues/*` and the mirror states, so each run goes on from the
@@ -156,7 +171,18 @@ Each forge's issue events start a run for that issue:
 A scheduled run is cheap: it lists only the issues updated on each forge
 since the last run (one page each when little changed), and every issue
 once a day, for what doesn't move an issue's update time there (deletes,
-transfers, reactions). `args: --full` lists every issue in a run.
+transfers, reactions). `full-schedule` puts that full listing at an hour
+of your choosing, on a cron of its own; the hourly runs still do it when
+that run was skipped (a run waiting in the `concurrency` group is
+replaced by a newer one).
+
+## By hand
+
+**Run workflow** with the inputs the workflow declares: `dry-run` shows
+in the job summary what would come in and go out, per forge; `full`
+lists every issue; `confirm` lets through the deletes
+`mirrors.maxDeletes` held (the run that held them failed with exit 2).
+Do a dry run first on a new setup.
 
 ## Tokens
 
@@ -174,8 +200,16 @@ transfers, reactions). `args: --full` lists every issue in a run.
   With events, a run waiting in the group is replaced by a newer one; the
   schedule catches an issue that was skipped that way.
 - With a dedicated account's token for GitHub (not the job's), its writes
-  start workflows too: skip them with
-  `if: github.actor != '<the account>'` on the job.
+  start workflows too: `skip-actor: <the account>` ends those runs at
+  once (`if: github.actor != '<the account>'` on the job saves the
+  runner too).
+- The first run of a big repository writes more than a forge takes at
+  once (Codeberg: about 17 new issues in 5 minutes): it ends with 75 and
+  the next runs go on. Run it by hand a few times, or schedule it more
+  often until it caught up.
+- In the workflow `CI` is set, so `git issue` there never posts as a
+  person (`issue.sendAsMe`); people who push post their own as
+  themselves from their clones, and the mirror links them.
 - `HEAD` builds on every new commit of main (about a minute); it needs
   `actions/cache` and `EuroZig/setup-zig` reachable, which a Forgejo
   runner without github.com actions may not have. Releases need neither.
