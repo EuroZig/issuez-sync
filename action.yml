@@ -13,7 +13,7 @@ inputs:
     description: 'With version HEAD: the branch of EuroZig/git-native-issuez to build, e.g. a pull request''s.'
     default: 'main'
   tokens:
-    description: 'One "<mirror>: <token>" per line, by the mirror''s name in .gitissuez, e.g. "codeberg: ${{ secrets.CODEBERG_TOKEN }}".'
+    description: 'One "<mirror>: <token>" per line, by the mirror''s name in .gitissuez, e.g. "codeberg: " and the secret that holds Codeberg''s token.'
     default: ''
   token:
     description: 'The token for mirrors on the forge the workflow runs on (GitHub, or the Forgejo instance) that "tokens" leaves out. Default: the job''s token.'
