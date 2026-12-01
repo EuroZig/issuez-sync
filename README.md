@@ -12,7 +12,9 @@ from a GitHub Actions or Forgejo Actions workflow: installs
 ```yaml
 name: issuez
 on:
-  issues:
+  issues:                          # what the mirror carries, not pins or types
+    types: [opened, edited, deleted, transferred, closed, reopened, labeled, unlabeled,
+            assigned, unassigned, milestoned, demilestoned, locked, unlocked]
   issue_comment:
   repository_dispatch:             # another forge's issue events (see below)
     types: [issuez-sync]
@@ -116,6 +118,15 @@ only that one is read and sent on (`git issue sync --issue <its URL>`),
 not every issue on every forge. The mirror's own writes with the job's
 token start no workflow, so it can't loop. The other forges' events come
 in as a `repository_dispatch` ([Fully event driven](#fully-event-driven)).
+
+One change on GitHub can be several events: an issue opened with three
+labels and an assignee sends `opened`, `assigned` and `labeled` three
+times within seconds, and each starts a run. The `concurrency` group
+keeps that to two: the first runs, each newer one takes the waiting
+one's place (the replaced ones show as cancelled, without having run),
+and the last one waiting runs after it. Each reads the issue as it is
+then, so the first has usually seen everything and the second finds
+nothing to do.
 
 For Forgejo Actions, use the full URL:
 
@@ -287,9 +298,14 @@ A person's own token works too, for trying it out.
 - In the workflow `CI` is set, so `git issue` there never posts as a
   person (`issue.sendAsMe`); people who push post their own as
   themselves from their clones, and the mirror links them.
-- `HEAD` builds on every new commit of main (about a minute); it needs
-  `actions/cache` and `EuroZig/setup-zig` reachable, which a Forgejo
-  runner without github.com actions may not have. Releases need neither.
+- `HEAD` builds on every new commit of `ref` (a few minutes), cached by
+  commit. GitHub lets only runs by collaborators save to the cache
+  (`schedule`, `workflow_dispatch`, `repository_dispatch`): `issues` and
+  `issue_comment` runs, which anyone can start, read it but can't save
+  it, and build again while it is cold. After a new commit, a run by hand
+  warms it. It needs `actions/cache` and `EuroZig/setup-zig` reachable,
+  which a Forgejo runner without github.com actions may not have.
+  Releases need neither: a release installs in seconds.
 - Linux and macOS runners, x86_64 and aarch64.
 - [docs/mirror.md](https://github.com/EuroZig/git-native-issuez/blob/main/docs/mirror.md)
   describes what a mirror run does.
