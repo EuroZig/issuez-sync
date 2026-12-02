@@ -1,0 +1,31 @@
+# Changelog
+
+`@v1` follows the latest 1.x release.
+
+## 1.1.0 (2026-12-02)
+
+- The job summary lists what went wrong in one *Problems* list (held
+  deletes, failed issues, forges that stopped), and each is an
+  `::error::` annotation too.
+- `fail-on-retry` must be `true` or `false`, like `dry-run` and
+  `confirm`; anything else fails the step.
+- Every `pull_request*` event is refused, not only the four named
+  before.
+- A result `git issue sync` printed that isn't JSON goes to the summary
+  as it came, and the step still ends on its exit status.
+- A release extracts next to its directory and moves in once checked:
+  a run cut short leaves no half-installed `git-issue` for the next one
+  on a runner that keeps its tool cache.
+- Spotting a pull request's `issue_comment` needs no `jq`.
+
+## 1.0.0 (2026-12-02)
+
+- Installs git-native-issuez (a release, checked against its
+  `SHA256SUMS`, from GitHub or its copy on Codeberg; or `HEAD` built
+  with Zig, cached by commit) and runs `git issue sync --json`.
+- Modes `incremental`, `full` and `issue`; `dry-run`, `confirm`,
+  `skip-actor`, `fail-on-retry`; outputs `mode`, `exit-code`, `changed`,
+  `result`, `version`.
+- Tokens per mirror, the job's token for the forge the workflow runs on;
+  pull request events refused; a job summary of what came in and went
+  out.
