@@ -1,7 +1,8 @@
 # Keeps the copy on Codeberg (codeberg.org/EuroZig/issuez-sync) the same
 # as this repository: main and the tags (v1 too, when it moves), on every
 # push. Codeberg takes no pull mirrors, so this pushes, with a deploy key
-# of that one repository (the secret CODEBERG_DEPLOY_KEY).
+# of that one repository (the secret CODEBERG_DEPLOY_KEY). Nothing is
+# pruned there: its git-native-issuez-v* tags hold the copied releases.
 name: codeberg
 
 on:
@@ -34,5 +35,5 @@ jobs:
             >"$RUNNER_TEMP/known_hosts"
           export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
           git clone -q --mirror "https://github.com/$REPO" repo.git
-          git -C repo.git push --prune "git@codeberg.org:$REPO.git" \
+          git -C repo.git push "git@codeberg.org:$REPO.git" \
             '+refs/heads/main:refs/heads/main' '+refs/tags/*:refs/tags/*'

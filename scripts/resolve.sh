@@ -26,11 +26,7 @@ if [ "$version" = HEAD ]; then
     ref=${INPUT_REF:-main}
     [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] && [[ "$ref" != -* ]] ||
         die "ref must be a branch name, not $ref"
-    sha=
-    for src in "${sources[@]}"; do
-        sha=$(git ls-remote "$src" "refs/heads/$ref" | cut -f1) && [ -n "$sha" ] && break
-        echo "::warning::could not read branch $ref from $src"
-    done
+    sha=$(git ls-remote "https://github.com/EuroZig/git-native-issuez" "refs/heads/$ref" | cut -f1)
     [ -n "$sha" ] || die "could not find the branch $ref of git-native-issuez"
     echo "HEAD of $ref is $sha"
     out kind head
@@ -43,7 +39,7 @@ fi
 
 if [ "$version" = latest ]; then
     found=
-    for src in "${sources[@]}"; do
+    for src in "${release_sources[@]}"; do
         found=$(latest_at "$src") && break
         echo "::warning::could not read the latest release from $src"
     done

@@ -18,11 +18,12 @@ trap 'rm -rf "$tmp"' EXIT
 command -v sha256sum >/dev/null || sha256sum() { shasum -a 256 "$@"; }
 # The archive and its SHA256SUMS from one source, the first that has both.
 fetched=
-for src in "${sources[@]}"; do
-    base="$src/releases/download/v$VERSION"
+for src in "${release_sources[@]}"; do
     rm -f "$tmp/$ARCHIVE" "$tmp/SHA256SUMS"
-    if curl -fsSL --proto '=https,file' --retry 3 -o "$tmp/$ARCHIVE" "$base/$ARCHIVE" &&
-        curl -fsSL --proto '=https,file' --retry 3 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"; then
+    if curl -fsSL --proto '=https,file' --retry 3 -o "$tmp/$ARCHIVE" \
+        "$(release_url "$src" "$VERSION" "$ARCHIVE")" &&
+        curl -fsSL --proto '=https,file' --retry 3 -o "$tmp/SHA256SUMS" \
+            "$(release_url "$src" "$VERSION" SHA256SUMS)"; then
         fetched=$src
         break
     fi
@@ -34,7 +35,7 @@ want=$(awk -v f="$ARCHIVE" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUM
 got=$(sha256sum "$tmp/$ARCHIVE" | cut -d' ' -f1)
 [[ "$want" =~ ^[0-9a-f]{64}$ ]] && [ "$want" = "$got" ] ||
     die "$ARCHIVE does not match the release's SHA256SUMS"
-echo "Downloaded $ARCHIVE from $fetched"
+echo "Downloaded $ARCHIVE from ${fetched%%/releases/*}"
 
 mkdir -p "$DIR"
 tar -xzf "$tmp/$ARCHIVE" --strip-components=1 -C "$DIR"

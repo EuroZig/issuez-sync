@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck scripts/*.sh test/*.sh
+      - run: shellcheck -x scripts/*.sh test/*.sh
       - name: modes
         run: test/modes.sh
       - name: install from the second source

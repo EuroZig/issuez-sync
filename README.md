@@ -135,9 +135,11 @@ Codeberg (the same main and tags, pushed on every change):
       - uses: https://codeberg.org/EuroZig/issuez-sync@v1
 ```
 
-The releases of git-native-issuez are on GitHub and on Codeberg too: the
-action tries GitHub first, then Codeberg, so a run goes on while either
-is down.
+The release builds the action installs are on Codeberg too: each
+git-native-issuez release copies its minimal builds and SHA256SUMS to
+this repository's releases there (`git-native-issuez-v<version>`, binaries
+only). The action tries GitHub first, then Codeberg, so a run goes on
+while GitHub is down. `HEAD` builds from GitHub only.
 
 ## Modes
 
@@ -185,7 +187,8 @@ and what failed.
 ## What it does
 
 1. Installs `git-issue`: a release's CLI-only (minimal) build, checked
-   against the release's `SHA256SUMS`, from GitHub or else Codeberg; or
+   against the release's `SHA256SUMS`, from GitHub or else its copy on
+   Codeberg; or
    for `HEAD`, main built with Zig, cached by commit.
 2. Refuses pull request events. A mirror runs only once trusted, and
    trusting takes the URLs `.gitissuez` names: a pull request's

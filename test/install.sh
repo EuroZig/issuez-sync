@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 archive=git-native-issuez-9.9.9-minimal-x86_64-linux.tar.gz
-pub="$tmp/pub/releases/download/v9.9.9"
+pub="$tmp/pub/releases/download/git-native-issuez-v9.9.9"
 mkdir -p "$pub" "$tmp/pkg/git-native-issuez/bin"
 printf '#!/bin/sh\necho git-issue version 9.9.9\n' >"$tmp/pkg/git-native-issuez/bin/git-issue"
 chmod +x "$tmp/pkg/git-native-issuez/bin/git-issue"
@@ -17,7 +17,10 @@ sum() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 
 
 failed=0
 run() {
-    env ISSUEZ_SYNC_SOURCES="file://$tmp/missing file://$tmp/pub" VERSION=9.9.9 \
+    local sources="file://$tmp/missing/releases/download/v{v}"
+    sources+=" file://$tmp/pub/releases/download/git-native-issuez-v{v}"
+    env ISSUEZ_SYNC_RELEASES="$sources" \
+        VERSION=9.9.9 \
         ARCHIVE="$archive" DIR="$tmp/out-$1" bash "$here/scripts/install.sh" >"$tmp/log" 2>&1
 }
 if run ok && [ -x "$tmp/out-ok/bin/git-issue" ] && grep -q "from file://$tmp/pub" "$tmp/log"; then
