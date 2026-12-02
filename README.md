@@ -248,8 +248,9 @@ and what failed.
    token would write there.
 3. Gives each token in `tokens` a variable of its own, masked, and points
    the mirror's `issue.mirror.<name>.tokenEnv` at it. The job's token goes
-   to the forge the workflow runs on: `GH_TOKEN` on GitHub, `GITEA_TOKEN`
-   for the instance on Forgejo and Gitea.
+   to the forge the workflow runs on: `GH_TOKEN` on GitHub; on Forgejo
+   and Gitea, `FORGEJO_TOKEN` and `GITEA_TOKEN` for that instance
+   (`FORGEJO_INSTANCE_URL`, `GITEA_INSTANCE_URL`).
 4. Sets a git identity when the repository has none: the mirror writes
    commits.
 5. Runs the mode given ([Modes](#modes)); a run `skip-actor` started

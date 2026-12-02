@@ -2,6 +2,13 @@
 
 `@v1` follows the latest 1.x release.
 
+## Unreleased
+
+- On Forgejo and Gitea runners the job's token also goes to
+  `FORGEJO_TOKEN` (with `FORGEJO_INSTANCE_URL`): git-native-issuez reads
+  `GITEA_TOKEN` for Gitea only, so a mirror on the Forgejo instance the
+  workflow runs on had no token without `tokens`.
+
 ## 1.1.1 (2026-12-02)
 
 - On the GitHub Marketplace. The README has a quick start and a section

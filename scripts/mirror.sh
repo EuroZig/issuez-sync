@@ -75,6 +75,11 @@ git config user.email >/dev/null || git config user.email "$INPUT_GIT_USER_EMAIL
 if [ -n "$INPUT_TOKEN" ]; then
     echo "::add-mask::$INPUT_TOKEN"
     if [ "${FORGEJO_ACTIONS:-}" = true ] || [ "${GITEA_ACTIONS:-}" = true ]; then
+        # git-issue reads FORGEJO_TOKEN for Forgejo (Codeberg), GITEA_TOKEN
+        # for Gitea, each for the instance its *_INSTANCE_URL names; a
+        # Forgejo instance may be named either way in .gitissuez.
+        export FORGEJO_TOKEN="${FORGEJO_TOKEN:-$INPUT_TOKEN}"
+        export FORGEJO_INSTANCE_URL="${FORGEJO_INSTANCE_URL:-$GITHUB_SERVER_URL}"
         export GITEA_TOKEN="${GITEA_TOKEN:-$INPUT_TOKEN}"
         export GITEA_INSTANCE_URL="${GITEA_INSTANCE_URL:-$GITHUB_SERVER_URL}"
     elif [ "${GITHUB_SERVER_URL:-https://github.com}" = https://github.com ]; then
