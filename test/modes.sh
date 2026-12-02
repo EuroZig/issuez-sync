@@ -87,8 +87,11 @@ pull='{"target":"codeberg","imported":0,"applied":0,"kept_here":0,"linked":0,"tr
 check "nothing changed" 0 "sync --json" schedule '{}' INPUT_MODE=incremental \
     RESULT="{\"pulled\":[$pull],\"pushed\":[],\"remote\":{\"merged\":{\"created\":0},\"pushed\":0}}"
 expect "changed false" "changed=false" out
-check "the remote changed" 0 "sync --json" schedule '{}' INPUT_MODE=incremental \
-    RESULT="{\"pulled\":[],\"pushed\":[],\"remote\":{\"merged\":{\"fast_forwarded\":2},\"pushed\":0}}"
+check "only the remote" 0 "sync --json" schedule '{}' INPUT_MODE=incremental \
+    RESULT="{\"pulled\":[],\"pushed\":[],\"remote\":{\"merged\":{\"created\":7},\"pushed\":0}}"
+expect "a fresh clone's merge isn't a change" "changed=false" out
+check "a write" 0 "sync --json" schedule '{}' INPUT_MODE=incremental \
+    RESULT="{\"pulled\":[],\"pushed\":[{\"repository\":\"github:acme/app\",\"writes\":2,\"failures\":[]}]}"
 expect "changed true" "changed=true" out
 fail='{"repository":"github:acme/app","writes":1,"created":1,"updated":0,"deleted":0,"failures":[{"id":"8a1c","number":4,"error":"Forbidden","problem":"no"}],"stopped":null,"problem":null}'
 check "a failure" 1 "sync --json" schedule '{}' INPUT_MODE=incremental CODE=1 \

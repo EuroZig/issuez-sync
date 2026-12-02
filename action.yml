@@ -62,7 +62,7 @@ outputs:
     description: 'git issue sync''s exit status: 0 done, 1 something failed, 2 the setup, 75 try again later.'
     value: ${{ steps.mirror.outputs.exit-code }}
   changed:
-    description: '"true" when the run changed something here, on the git remote or on a forge.'
+    description: '"true" when the run changed something here or on a forge.'
     value: ${{ steps.mirror.outputs.changed }}
   result:
     description: 'git issue sync --json''s result.'

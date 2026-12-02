@@ -1,5 +1,6 @@
 # A `git issue sync --json` result, as $out says: "changed" (true when the
-# run changed something here, on the git remote or on a forge), "problems"
+# mirrors brought or sent something; not the git remote's merge, which in
+# CI's fresh clone creates every issue each run), "problems"
 # (one line each, for ::error::) or "summary" (the job summary's Markdown;
 # also takes $code, the exit status, $dry and $issue).
 
@@ -15,9 +16,7 @@ def row(cells): "| " + (cells | map(tostring | gsub("\\|"; "\\|")) | join(" | ")
 
 if $out == "changed" then
   [(.pulled[]? | .imported, .applied, .kept_here, .linked, .transferred),
-   (.pushed[]? | .writes),
-   (.remote.merged? // {} | .created, .fast_forwarded, .merged, .purged, .replaced),
-   .remote.pushed?]
+   (.pushed[]? | .writes)]
   | add // 0 | . > 0
 elif $out == "problems" then
   problems
