@@ -16,6 +16,8 @@ jobs:
       - run: shellcheck scripts/*.sh test/*.sh
       - name: modes
         run: test/modes.sh
+      - name: install from the second source
+        run: test/install.sh
       - name: actionlint
         run: |
           bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12

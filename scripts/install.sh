@@ -4,8 +4,9 @@
 # (self-hosted) downloads each version once.
 set -euo pipefail
 
-repo=EuroZig/git-native-issuez
 die() { echo "::error::$*"; exit 1; }
+# shellcheck source-path=SCRIPTDIR source=sources.sh
+. "$(dirname "$0")/sources.sh"
 
 if [ -x "$DIR/bin/git-issue" ]; then
     echo "git-issue $VERSION is in $DIR already"
@@ -14,17 +15,26 @@ fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-base="https://github.com/$repo/releases/download/v$VERSION"
-get() {
-    curl -fsSL --proto '=https' --retry 3 -o "$tmp/$1" "$base/$1" ||
-        die "could not download $1 from release $VERSION"
-}
-
-get "$ARCHIVE"
-get SHA256SUMS
 command -v sha256sum >/dev/null || sha256sum() { shasum -a 256 "$@"; }
-(cd "$tmp" && awk -v f="$ARCHIVE" '$2 == f' SHA256SUMS | sha256sum -c -) ||
+# The archive and its SHA256SUMS from one source, the first that has both.
+fetched=
+for src in "${sources[@]}"; do
+    base="$src/releases/download/v$VERSION"
+    rm -f "$tmp/$ARCHIVE" "$tmp/SHA256SUMS"
+    if curl -fsSL --proto '=https,file' --retry 3 -o "$tmp/$ARCHIVE" "$base/$ARCHIVE" &&
+        curl -fsSL --proto '=https,file' --retry 3 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"; then
+        fetched=$src
+        break
+    fi
+    echo "::warning::could not download release $VERSION from $src"
+done
+[ -n "$fetched" ] || die "could not download release $VERSION"
+# Compared here: `shasum -c` (macOS) passes a line it can't read.
+want=$(awk -v f="$ARCHIVE" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUMS")
+got=$(sha256sum "$tmp/$ARCHIVE" | cut -d' ' -f1)
+[[ "$want" =~ ^[0-9a-f]{64}$ ]] && [ "$want" = "$got" ] ||
     die "$ARCHIVE does not match the release's SHA256SUMS"
+echo "Downloaded $ARCHIVE from $fetched"
 
 mkdir -p "$DIR"
 tar -xzf "$tmp/$ARCHIVE" --strip-components=1 -C "$DIR"

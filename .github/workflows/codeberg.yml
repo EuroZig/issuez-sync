@@ -1,0 +1,38 @@
+# Keeps the copy on Codeberg (codeberg.org/EuroZig/issuez-sync) the same
+# as this repository: main and the tags (v1 too, when it moves), on every
+# push. Codeberg takes no pull mirrors, so this pushes, with a deploy key
+# of that one repository (the secret CODEBERG_DEPLOY_KEY).
+name: codeberg
+
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeberg
+  cancel-in-progress: false
+
+jobs:
+  push:
+    if: github.repository == 'EuroZig/issuez-sync'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Push main and the tags
+        env:
+          KEY: ${{ secrets.CODEBERG_DEPLOY_KEY }}
+          REPO: ${{ github.repository }}
+        run: |
+          umask 077
+          printf '%s\n' "$KEY" >"$RUNNER_TEMP/key"
+          # Codeberg's ed25519 key, SHA256:mIlxA9k46MmM6qdJOdMnAQpzGxF4WIVVL+fj+wZbw0g.
+          echo "codeberg.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIVIC02vnjFyL+I4RHfvIGNtOgJMe769VTF1VR4EB3ZB" \
+            >"$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          git clone -q --mirror "https://github.com/$REPO" repo.git
+          git -C repo.git push --prune "git@codeberg.org:$REPO.git" \
+            '+refs/heads/main:refs/heads/main' '+refs/tags/*:refs/tags/*'

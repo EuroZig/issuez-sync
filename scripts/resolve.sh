@@ -3,8 +3,9 @@
 # version, archive (a release's), sha (HEAD's commit), dir, cache-key.
 set -euo pipefail
 
-repo=EuroZig/git-native-issuez
 die() { echo "::error::$*"; exit 1; }
+# shellcheck source-path=SCRIPTDIR source=sources.sh
+. "$(dirname "$0")/sources.sh"
 out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
 
 case "$(uname -s)" in
@@ -25,8 +26,12 @@ if [ "$version" = HEAD ]; then
     ref=${INPUT_REF:-main}
     [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] && [[ "$ref" != -* ]] ||
         die "ref must be a branch name, not $ref"
-    sha=$(git ls-remote "https://github.com/$repo" "refs/heads/$ref" | cut -f1)
-    [ -n "$sha" ] || die "could not find $repo's branch $ref"
+    sha=
+    for src in "${sources[@]}"; do
+        sha=$(git ls-remote "$src" "refs/heads/$ref" | cut -f1) && [ -n "$sha" ] && break
+        echo "::warning::could not read branch $ref from $src"
+    done
+    [ -n "$sha" ] || die "could not find the branch $ref of git-native-issuez"
     echo "HEAD of $ref is $sha"
     out kind head
     out version HEAD
@@ -37,9 +42,13 @@ if [ "$version" = HEAD ]; then
 fi
 
 if [ "$version" = latest ]; then
-    url=$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' \
-        "https://github.com/$repo/releases/latest") || die "could not find the latest release"
-    version=${url##*/v}
+    found=
+    for src in "${sources[@]}"; do
+        found=$(latest_at "$src") && break
+        echo "::warning::could not read the latest release from $src"
+    done
+    [ -n "$found" ] || die "could not find the latest release"
+    version=$found
     echo "The latest release is $version"
 fi
 version=${version#v}

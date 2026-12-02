@@ -128,11 +128,16 @@ and the last one waiting runs after it. Each reads the issue as it is
 then, so the first has usually seen everything and the second finds
 nothing to do.
 
-For Forgejo Actions, use the full URL:
+For Forgejo Actions, use the full URL, of GitHub or of the copy on
+Codeberg (the same main and tags, pushed on every change):
 
 ```yaml
-      - uses: https://github.com/EuroZig/issuez-sync@v1
+      - uses: https://codeberg.org/EuroZig/issuez-sync@v1
 ```
+
+The releases of git-native-issuez are on GitHub and on Codeberg too: the
+action tries GitHub first, then Codeberg, so a run goes on while either
+is down.
 
 ## Modes
 
@@ -180,8 +185,8 @@ and what failed.
 ## What it does
 
 1. Installs `git-issue`: a release's CLI-only (minimal) build, checked
-   against the release's `SHA256SUMS`; or for `HEAD`, main built with
-   Zig, cached by commit.
+   against the release's `SHA256SUMS`, from GitHub or else Codeberg; or
+   for `HEAD`, main built with Zig, cached by commit.
 2. Refuses pull request events. A mirror runs only once trusted, and
    trusting takes the URLs `.gitissuez` names: a pull request's
    `.gitissuez` could point a mirror at another repository, and the job's
