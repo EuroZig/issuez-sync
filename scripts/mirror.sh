@@ -155,7 +155,9 @@ if [ -s "$result" ] && command -v jq >/dev/null; then
         [.pulled[] | .imported + .applied + .kept_here + .linked + .transferred]
         + [.pushed[] | .writes] | add // 0 | . > 0' "$result")
     out changed "$changed"
-    "$GITHUB_ACTION_PATH/scripts/summary.sh" "$result" "$code" "$dry" "${url:-}" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+    # The summary, in the log too (where `gh run view --log` reads it).
+    "$GITHUB_ACTION_PATH/scripts/summary.sh" "$result" "$code" "$dry" "${url:-}" |
+        tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
     # What failed, in the log too: the summary isn't in it.
     jq -r '
         ((.failures // [])[] | "\(.target): \(.error)\(if .problem then ": " + .problem else "" end)"),
