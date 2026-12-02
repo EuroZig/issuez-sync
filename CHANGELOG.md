@@ -2,6 +2,12 @@
 
 `@v1` follows the latest 1.x release.
 
+## 1.1.1 (2026-12-02)
+
+- On the GitHub Marketplace. The README has a quick start and a section
+  on versions; `action.yml`'s description says what it does. The code is
+  the same as 1.1.0.
+
 ## 1.1.0 (2026-12-02)
 
 - The job summary lists what went wrong in one *Problems* list (held
