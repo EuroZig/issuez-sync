@@ -230,7 +230,7 @@ Each forge's issue events start a run for that issue:
       runs-on: codeberg-tiny   # Codeberg's hosted runners, where enabled; any runner does
       steps:
         - env:
-            TOKEN: ${{ secrets.GITHUB_DISPATCH_TOKEN }}
+            TOKEN: ${{ secrets.ISSUEZ_DISPATCH_TOKEN }}
             ISSUE: ${{ github.event.issue.html_url }}
           run: |
             curl -fsS -X POST https://api.github.com/repos/acme/app/dispatches \
@@ -239,7 +239,8 @@ Each forge's issue events start a run for that issue:
               -d "{\"event_type\":\"issuez-sync\",\"client_payload\":{\"issue\":\"$ISSUE\"}}"
   ```
 
-  `GITHUB_DISPATCH_TOKEN`: a fine-grained GitHub token for that one
+  `ISSUEZ_DISPATCH_TOKEN` (Forgejo refuses secret names starting with
+  `GITHUB_`): a fine-grained GitHub token for that one
   repository with *Contents: read and write* (what `repository_dispatch`
   takes). The mirror's own writes on Codeberg start this workflow too:
   the run they cause finds nothing to do and writes nothing, so it ends
