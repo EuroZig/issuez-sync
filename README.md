@@ -178,7 +178,7 @@ while GitHub is down. `HEAD` builds from GitHub only.
 | `version` | the installed `git-issue` version |
 | `mode` | what the run did: `incremental`, `full`, `issue`, or `none` (nothing to mirror) |
 | `exit-code` | `git issue sync`'s exit status |
-| `changed` | `true` when the run changed something here or on a forge |
+| `changed` | `true` when the run changed something here, on the git remote or on a forge |
 | `result` | `git issue sync --json`'s result |
 
 The job summary shows what came in from each forge, what went out to it

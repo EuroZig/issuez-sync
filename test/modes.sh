@@ -10,7 +10,10 @@ cat >"$tmp/bin/git-issue" <<'STUB'
 #!/usr/bin/env bash
 [ "$1 $2" = "mirror trust" ] && exit 0
 echo "$*" >>"$CALLS"
-echo '{"pulled":[],"pushed":[]}'
+env | grep '^ISSUEZ_SYNC_TOKEN_' >"${CALLS%/*}/env"
+none='{"pulled":[],"pushed":[]}'
+echo "${RESULT:-$none}"
+exit "${CODE:-0}"
 STUB
 chmod +x "$tmp/bin/git-issue"
 git -C "$tmp/repo" init -q
@@ -24,10 +27,11 @@ check() {
     echo "$json" >"$tmp/event.json"
     : >"$tmp/calls"
     : >"$tmp/out"
+    : >"$tmp/summary"
     local code=0
     (cd "$tmp/repo" && env PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" \
         GITHUB_OUTPUT="$tmp/out" GITHUB_EVENT_NAME="$ev" GITHUB_EVENT_PATH="$tmp/event.json" \
-        GITHUB_ACTOR=octo RUNNER_TEMP="$tmp" GITHUB_ACTION_PATH="$here" \
+        GITHUB_ACTOR=octo RUNNER_TEMP="$tmp" GITHUB_STEP_SUMMARY="$tmp/summary" \
         INPUT_TOKENS= INPUT_TOKEN= INPUT_ARGS= INPUT_MODE= INPUT_ISSUE= \
         INPUT_DRY_RUN=false INPUT_CONFIRM=false INPUT_SKIP_ACTOR=acme-mirror INPUT_FAIL_ON_RETRY=false \
         INPUT_GIT_USER_NAME=x INPUT_GIT_USER_EMAIL=x@example.org \
@@ -64,4 +68,40 @@ check "dry-run, confirm and args" 0 "sync --json --dry-run --confirm --max-write
     INPUT_ARGS="--max-writes 5"
 check "dry-run not a boolean" 1 - workflow_dispatch '{}' INPUT_MODE=full INPUT_DRY_RUN=yes
 check "skip-actor" 0 - issues '{}' INPUT_MODE=issue INPUT_ISSUE="$issue" GITHUB_ACTOR=acme-mirror
+check "fail-on-retry not a boolean" 1 - schedule '{}' INPUT_MODE=full INPUT_FAIL_ON_RETRY=yes
+check "tokens" 0 "sync --json" schedule '{}' INPUT_MODE=incremental INPUT_TOKENS="
+  # a comment
+  github :  a:b c  "
+grep -q "^ISSUEZ_SYNC_TOKEN_1=a:b c$" "$tmp/env" ||
+    { echo "FAIL tokens: $(cat "$tmp/env")"; failed=1; }
+check "tokens: no colon" 1 - schedule '{}' INPUT_MODE=incremental INPUT_TOKENS="github"
+
+# The result: changed, the summary and the annotations.
+# expect <name> <grep -x pattern> <file: out, log or summary>
+expect() {
+    if grep -qx -- "$2" "$tmp/$3"; then echo "ok   $1"; else
+        echo "FAIL $1: no line $2 in $3"; sed 's/^/    /' "$tmp/$3"; failed=1
+    fi
+}
+pull='{"target":"codeberg","imported":0,"applied":0,"kept_here":0,"linked":0,"transferred":0,"proposed":0}'
+check "nothing changed" 0 "sync --json" schedule '{}' INPUT_MODE=incremental \
+    RESULT="{\"pulled\":[$pull],\"pushed\":[],\"remote\":{\"merged\":{\"created\":0},\"pushed\":0}}"
+expect "changed false" "changed=false" out
+check "the remote changed" 0 "sync --json" schedule '{}' INPUT_MODE=incremental \
+    RESULT="{\"pulled\":[],\"pushed\":[],\"remote\":{\"merged\":{\"fast_forwarded\":2},\"pushed\":0}}"
+expect "changed true" "changed=true" out
+fail='{"repository":"github:acme/app","writes":1,"created":1,"updated":0,"deleted":0,"failures":[{"id":"8a1c","number":4,"error":"Forbidden","problem":"no"}],"stopped":null,"problem":null}'
+check "a failure" 1 "sync --json" schedule '{}' INPUT_MODE=incremental CODE=1 \
+    RESULT="{\"pulled\":[$pull],\"pushed\":[$fail],\"held\":[{\"target\":\"codeberg\",\"number\":9,\"what\":\"delete\"}],\"failures\":[],\"stopped\":null}"
+expect "its annotation" "::error::github:acme/app 8a1c #4: Forbidden: no" log
+expect "held, annotated" "::error::codeberg #9: delete, held by mirrors.maxDeletes (--confirm lets it through)" log
+expect "the summary's row" "| github:acme/app | 1 | 0 | 0 | 1 |" summary
+expect "the exit code" "exit-code=1" out
+check "stopped early" 0 "sync --json" schedule '{}' INPUT_MODE=incremental CODE=75 \
+    RESULT='{"pulled":[],"pushed":[],"stopped":"RateLimited","problem":"wait"}'
+expect "stopped, annotated" "::error::stopped: RateLimited: wait" log
+check "stopped early, fail-on-retry" 1 "sync --json" schedule '{}' INPUT_MODE=incremental CODE=75 \
+    INPUT_FAIL_ON_RETRY=true RESULT='{"pulled":[],"pushed":[]}'
+check "not JSON" 1 "sync --json" schedule '{}' INPUT_MODE=incremental CODE=1 RESULT='oops'
+expect "kept as it came" "oops" summary
 exit "$failed"

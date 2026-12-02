@@ -19,11 +19,12 @@ failed=0
 run() {
     local sources="file://$tmp/missing/releases/download/v{v}"
     sources+=" file://$tmp/pub/releases/download/git-native-issuez-v{v}"
-    env ISSUEZ_SYNC_RELEASES="$sources" \
-        VERSION=9.9.9 \
-        ARCHIVE="$archive" DIR="$tmp/out-$1" bash "$here/scripts/install.sh" >"$tmp/log" 2>&1
+    env ISSUEZ_SYNC_RELEASES="$sources" KIND=release VERSION=9.9.9 ARCHIVE="$archive" \
+        DIR="$tmp/out-$1" GITHUB_OUTPUT="$tmp/out" GITHUB_PATH="$tmp/path" \
+        bash "$here/scripts/install.sh" >"$tmp/log" 2>&1
 }
-if run ok && [ -x "$tmp/out-ok/bin/git-issue" ] && grep -q "from file://$tmp/pub" "$tmp/log"; then
+if run ok && [ -x "$tmp/out-ok/bin/git-issue" ] && grep -q "from file://$tmp/pub" "$tmp/log" &&
+    grep -qx "version=9.9.9" "$tmp/out" && grep -qx "$tmp/out-ok/bin" "$tmp/path"; then
     echo "ok   the second source when the first has nothing"
 else
     echo "FAIL the second source"; sed 's/^/    /' "$tmp/log"; failed=1
@@ -35,5 +36,6 @@ for line in "$(printf '%064d' 0)  $archive" "0000  $archive" "" ; do
     else
         echo "FAIL accepted: SHA256SUMS $line"; sed 's/^/    /' "$tmp/log"; failed=1
     fi
+    if [ -e "$tmp/out-bad" ]; then echo "FAIL a refused release left $tmp/out-bad"; failed=1; fi
 done
 exit $failed
