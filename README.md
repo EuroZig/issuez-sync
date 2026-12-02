@@ -1,11 +1,74 @@
 # issuez-sync
 
-Keep a repository's issues and the forges its `.gitissuez` names the same,
-from a GitHub Actions or Forgejo Actions workflow: installs
-[git-native-issuez](https://github.com/EuroZig/git-native-issuez) and runs
-`git issue sync`, set up the way a CI run needs it.
+[![test](https://github.com/EuroZig/issuez-sync/actions/workflows/test.yml/badge.svg)](https://github.com/EuroZig/issuez-sync/actions/workflows/test.yml)
 
-## Usage
+Keep a repository's issues the same on GitHub, Codeberg, Forgejo and
+Gitea, from a GitHub Actions or Forgejo Actions workflow. The issues live
+in the repository's git (`refs/issues/*`) with
+[git-native-issuez](https://github.com/EuroZig/git-native-issuez); this
+action installs it and runs `git issue sync`, set up the way a CI run
+needs it: an issue's event mirrors that issue within a minute, a
+schedule catches the rest.
+
+## Quick start
+
+1. Name the forges in a `.gitissuez` at the repository's root:
+
+   ```ini
+   [mirrors]
+   	primary = codeberg
+   [mirror "github"]
+   	url = github:acme/app
+   [mirror "codeberg"]
+   	url = forgejo:acme/app
+   ```
+
+2. Add a token for each forge other than the one the workflow runs on,
+   as a secret (`CODEBERG_TOKEN`; see [Tokens](#tokens)). GitHub's is the
+   job's own.
+
+3. Add `.github/workflows/issuez.yml`:
+
+   ```yaml
+   name: issuez
+   on:
+     issues:
+       types: [opened, edited, deleted, transferred, closed, reopened, labeled, unlabeled,
+               assigned, unassigned, milestoned, demilestoned, locked, unlocked]
+     issue_comment:
+     schedule:
+       - cron: "17 * * * *"
+     workflow_dispatch:
+
+   permissions:
+     contents: write                # refs/issues/* and the mirror states
+     issues: write                  # the GitHub mirror
+
+   concurrency:
+     group: issuez-sync
+     cancel-in-progress: false
+
+   jobs:
+     mirror:
+       runs-on: ubuntu-latest
+       steps:
+         - uses: actions/checkout@v7
+         - uses: EuroZig/issuez-sync@v1
+           with:
+             mode: ${{ github.event.issue && 'issue' || 'incremental' }}
+             issue: ${{ github.event.issue.html_url }}
+             tokens: |
+               codeberg: ${{ secrets.CODEBERG_TOKEN }}
+   ```
+
+   An issue's event mirrors that issue; the hourly run and a run by hand
+   what changed since the last run. Start with a run by hand and
+   `dry-run: true` to see what would change.
+
+The workflow below adds a daily full run, a run by hand with its own
+inputs, and the other forges' events.
+
+## A complete workflow
 
 `.github/workflows/issuez.yml`, one step per kind of run:
 
@@ -102,18 +165,7 @@ jobs:
 Each run takes one step. The values in `with` reach the action as
 inputs, not as shell text, so an issue's URL can't run anything.
 
-With a `.gitissuez` like:
-
-```ini
-[mirrors]
-	primary = codeberg
-[mirror "github"]
-	url = github:acme/app
-[mirror "codeberg"]
-	url = forgejo:acme/app
-```
-
-An `issues` or `issue_comment` event mirrors its issue within a minute:
+With the `.gitissuez` from the [quick start](#quick-start), an `issues` or `issue_comment` event mirrors its issue within a minute:
 only that one is read and sent on (`git issue sync --issue <its URL>`),
 not every issue on every forge. The mirror's own writes with the job's
 token start no workflow, so it can't loop. The other forges' events come
@@ -318,6 +370,14 @@ A person's own token works too, for trying it out.
 - Linux and macOS runners, x86_64 and aarch64.
 - [docs/mirror.md](https://github.com/EuroZig/git-native-issuez/blob/main/docs/mirror.md)
   describes what a mirror run does.
+
+## Versions
+
+`@v1` moves to each 1.x release, which keeps inputs and outputs
+compatible; `@v1.1.0` stays put, and a commit SHA too (what some
+policies require). The [changelog](CHANGELOG.md) says what each changed.
+The `version` input is separate: which git-native-issuez to install,
+the latest release by default.
 
 ## License
 

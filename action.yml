@@ -1,5 +1,5 @@
 name: 'issuez-sync'
-description: 'Install git-native-issuez and keep the repository''s issues and the forges .gitissuez names the same (git issue sync)'
+description: 'Keep a repository''s issues the same on GitHub, Codeberg, Forgejo and Gitea, stored in its git by git-native-issuez'
 author: 'EuroZig'
 branding:
   icon: 'refresh-cw'
