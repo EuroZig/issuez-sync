@@ -116,7 +116,7 @@ fi
 n=0
 while IFS= read -r line || [ -n "$line" ]; do
     line=$(trim "$line")
-    [ -n "$line" ] && [ "${line:0:1}" != "#" ] || continue
+    if [ -z "$line" ] || [ "${line:0:1}" = "#" ]; then continue; fi
     [ "${line#*:}" != "$line" ] || die "tokens: one \"<mirror>: <token>\" per line"
     name=$(trim "${line%%:*}")
     token=$(trim "${line#*:}")

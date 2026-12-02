@@ -33,8 +33,9 @@ done
 # Compared here: `shasum -c` (macOS) passes a line it can't read.
 want=$(awk -v f="$ARCHIVE" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUMS")
 got=$(sha256sum "$tmp/$ARCHIVE" | cut -d' ' -f1)
-[[ "$want" =~ ^[0-9a-f]{64}$ ]] && [ "$want" = "$got" ] ||
+if ! [[ "$want" =~ ^[0-9a-f]{64}$ ]] || [ "$want" != "$got" ]; then
     die "$ARCHIVE does not match the release's SHA256SUMS"
+fi
 echo "Downloaded $ARCHIVE from ${fetched%%/releases/*}"
 
 mkdir -p "$DIR"

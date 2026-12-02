@@ -24,8 +24,9 @@ version=${INPUT_VERSION:-latest}
 
 if [ "$version" = HEAD ]; then
     ref=${INPUT_REF:-main}
-    [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] && [[ "$ref" != -* ]] ||
+    if ! [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$ref" == -* ]]; then
         die "ref must be a branch name, not $ref"
+    fi
     sha=$(git ls-remote "https://github.com/EuroZig/git-native-issuez" "refs/heads/$ref" | cut -f1)
     [ -n "$sha" ] || die "could not find the branch $ref of git-native-issuez"
     echo "HEAD of $ref is $sha"
