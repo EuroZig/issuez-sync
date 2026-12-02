@@ -2,12 +2,13 @@
 # Which git-issue to install and where. Outputs: kind (release or head),
 # version, archive (a release's), sha (HEAD's commit), dir, cache-key.
 set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. "$(dirname "$0")/lib.sh"
 
-die() { echo "::error::$*"; exit 1; }
-# shellcheck source-path=SCRIPTDIR source=sources.sh
-. "$(dirname "$0")/sources.sh"
-out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
-
+case "${INPUT_COMMAND:-sync}" in
+sync | none) ;;
+*) die "command must be sync or none, not $INPUT_COMMAND" ;;
+esac
 case "$(uname -s)" in
 Linux) os=linux ;;
 Darwin) os=macos ;;
@@ -31,7 +32,6 @@ if [ "$version" = HEAD ]; then
     [ -n "$sha" ] || die "could not find the branch $ref of git-native-issuez"
     echo "HEAD of $ref is $sha"
     out kind head
-    out version HEAD
     out sha "$sha"
     out dir "$root/head-$sha/$arch-$os"
     out cache-key "issuez-sync-head-$sha-$arch-$os-baseline"
@@ -39,13 +39,12 @@ if [ "$version" = HEAD ]; then
 fi
 
 if [ "$version" = latest ]; then
-    found=
+    version=
     for src in "${release_sources[@]}"; do
-        found=$(latest_at "$src") && break
+        version=$(latest_at "$src") && break
         echo "::warning::could not read the latest release from $src"
     done
-    [ -n "$found" ] || die "could not find the latest release"
-    version=$found
+    [ -n "$version" ] || die "could not find the latest release"
     echo "The latest release is $version"
 fi
 version=${version#v}

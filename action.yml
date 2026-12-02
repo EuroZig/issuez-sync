@@ -71,19 +71,11 @@ outputs:
 runs:
   using: 'composite'
   steps:
-    - name: Check the command
-      if: inputs.command != 'sync' && inputs.command != 'none'
-      shell: bash
-      env:
-        COMMAND: ${{ inputs.command }}
-      run: |
-        echo "::error::command must be sync or none, not $COMMAND"
-        exit 1
-
     - name: Resolve the version
       id: resolve
       shell: bash
       env:
+        INPUT_COMMAND: ${{ inputs.command }}
         INPUT_VERSION: ${{ inputs.version }}
         INPUT_REF: ${{ inputs.ref }}
       run: '"$GITHUB_ACTION_PATH/scripts/resolve.sh"'
@@ -96,7 +88,7 @@ runs:
         path: ${{ steps.resolve.outputs.dir }}
         key: ${{ steps.resolve.outputs.cache-key }}
 
-    - name: Fetch main
+    - name: Fetch the source
       id: source
       if: steps.resolve.outputs.kind == 'head' && steps.cache.outputs.cache-hit != 'true'
       shell: bash
@@ -105,40 +97,32 @@ runs:
       run: '"$GITHUB_ACTION_PATH/scripts/fetch-source.sh"'
 
     - name: Set up Zig
-      if: steps.resolve.outputs.kind == 'head' && steps.cache.outputs.cache-hit != 'true'
+      if: steps.source.outcome == 'success'
       uses: EuroZig/setup-zig@v3
       with:
         version: ${{ steps.source.outputs.zig-version }}
         use-cache: false
 
+    # The minimal flavor, as releases build it, for any CPU of the
+    # architecture: the build is cached, and the next run may get a runner
+    # with an older CPU (else "Illegal instruction").
     - name: Build git-issue
-      if: steps.resolve.outputs.kind == 'head' && steps.cache.outputs.cache-hit != 'true'
+      if: steps.source.outcome == 'success'
       shell: bash
+      working-directory: ${{ steps.source.outputs.dir }}
       env:
-        SRC: ${{ steps.source.outputs.dir }}
         DIR: ${{ steps.resolve.outputs.dir }}
-      run: '"$GITHUB_ACTION_PATH/scripts/build.sh"'
+      run: zig build -Dminimal -Doptimize=ReleaseSafe -Dcpu=baseline --prefix "$DIR"
 
-    - name: Download git-issue
-      if: steps.resolve.outputs.kind == 'release'
+    - name: Install git-issue
+      id: installed
       shell: bash
       env:
+        KIND: ${{ steps.resolve.outputs.kind }}
         VERSION: ${{ steps.resolve.outputs.version }}
         ARCHIVE: ${{ steps.resolve.outputs.archive }}
         DIR: ${{ steps.resolve.outputs.dir }}
       run: '"$GITHUB_ACTION_PATH/scripts/install.sh"'
-
-    - name: Put git-issue on PATH
-      id: installed
-      shell: bash
-      env:
-        DIR: ${{ steps.resolve.outputs.dir }}
-      run: |
-        echo "$DIR/bin" >> "$GITHUB_PATH"
-        version=$("$DIR/bin/git-issue" version)
-        version=${version#git-issue version }
-        echo "version=$version" >> "$GITHUB_OUTPUT"
-        echo "Installed git-issue $version"
 
     - name: Mirror
       id: mirror
@@ -158,4 +142,3 @@ runs:
         INPUT_GIT_USER_NAME: ${{ inputs.git-user-name }}
         INPUT_GIT_USER_EMAIL: ${{ inputs.git-user-email }}
       run: '"$GITHUB_ACTION_PATH/scripts/mirror.sh"'
-
