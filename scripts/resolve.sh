@@ -32,7 +32,7 @@ if [ "$version" = HEAD ]; then
     out version HEAD
     out sha "$sha"
     out dir "$root/head-$sha/$arch-$os"
-    out cache-key "issuez-sync-head-$sha-$arch-$os"
+    out cache-key "issuez-sync-head-$sha-$arch-$os-baseline"
     exit 0
 fi
 
