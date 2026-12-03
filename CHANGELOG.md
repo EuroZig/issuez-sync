@@ -2,8 +2,12 @@
 
 `@v1` follows the latest 1.x release.
 
-## Unreleased
+## 1.1.2 (2026-12-03)
 
+- Works with git-native-issuez 0.7.0: it trusts the mirrors with
+  `git issue mirror trust --all`. 0.7.0 refuses `trust` without names
+  outside a terminal, so every run with `version: latest` failed with
+  "name the mirrors, or --all for every one .gitissuez names".
 - On Forgejo and Gitea runners the job's token also goes to
   `FORGEJO_TOKEN` (with `FORGEJO_INSTANCE_URL`): git-native-issuez reads
   `GITEA_TOKEN` for Gitea only, so a mirror on the Forgejo instance the

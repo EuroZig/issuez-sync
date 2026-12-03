@@ -109,7 +109,9 @@ while IFS= read -r line || [ -n "$line" ]; do
     git config "issue.mirror.$name.tokenEnv" "ISSUEZ_SYNC_TOKEN_$n"
 done <<<"$INPUT_TOKENS"
 
-git issue mirror trust
+# Every mirror .gitissuez names: without names, git-native-issuez 0.7.0
+# asks on a terminal and refuses elsewhere.
+git issue mirror trust --all
 out mode "$INPUT_MODE"
 result="$RUNNER_TEMP/issuez-sync-result.json"
 code=0

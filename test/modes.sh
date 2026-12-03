@@ -8,7 +8,8 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/repo"
 cat >"$tmp/bin/git-issue" <<'STUB'
 #!/usr/bin/env bash
-[ "$1 $2" = "mirror trust" ] && exit 0
+# As git-native-issuez 0.7.0: no names and no --all is refused.
+[ "$1 $2" = "mirror trust" ] && { [ "${3-}" = --all ] || exit 2; exit 0; }
 echo "$*" >>"$CALLS"
 env | grep '^ISSUEZ_SYNC_TOKEN_' >"${CALLS%/*}/env"
 none='{"pulled":[],"pushed":[]}'
