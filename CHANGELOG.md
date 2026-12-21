@@ -2,6 +2,14 @@
 
 `@v1` follows the latest 1.x release.
 
+## 1.2.0 (2026-12-21)
+
+- Mode `issue` on an `issues` or `issue_comment` event hands git-issue the
+  event (`git issue sync --event`, git-native-issuez 0.9.1 and later): a
+  run the mirror's own write started, or one an earlier run already took
+  in, ends without a request to any forge, and the summary says so. With
+  an older git-issue the run is as before.
+
 ## 1.1.2 (2026-12-03)
 
 - Works with git-native-issuez 0.7.0: it trusts the mirrors with

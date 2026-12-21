@@ -112,6 +112,14 @@ done <<<"$INPUT_TOKENS"
 # Every mirror .gitissuez names: without names, git-native-issuez 0.7.0
 # asks on a terminal and refuses elsewhere.
 git issue mirror trust --all
+# The event's payload with its issue: a run the mirror's own write started,
+# or one an earlier run took in, then ends without asking any forge. Only
+# where git-issue knows --event (0.9.1 and later).
+if [ "$INPUT_MODE" = issue ] && [ -f "${GITHUB_EVENT_PATH:-}" ] &&
+    [[ "${GITHUB_EVENT_NAME:-}" =~ ^(issues|issue_comment)$ ]] &&
+    grep -q -- '--event <file>' <<<"$(git issue sync --help 2>/dev/null)"; then
+    only+=(--event "$GITHUB_EVENT_PATH")
+fi
 out mode "$INPUT_MODE"
 result="$RUNNER_TEMP/issuez-sync-result.json"
 code=0

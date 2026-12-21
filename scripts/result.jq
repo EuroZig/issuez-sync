@@ -24,6 +24,8 @@ else
   "### issuez-sync\(if $dry == "true" then " (dry run: nothing written)" else "" end)",
   "",
   (if $issue != "" then "Only \($issue), the event's issue.", "" else empty end),
+  (if (.current // 0) > 0 then "The mirror had seen it as the event shows it: nothing read.", ""
+   else empty end),
   (if $code == "0" then "Done."
    elif $code == "75" then "Stopped early; the next run goes on."
    else "Exit \($code)." end),

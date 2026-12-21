@@ -258,7 +258,10 @@ and what failed.
 6. Runs `git issue mirror trust` and `git issue sync --json`, which
    merges from the git remote (`origin`) first and pushes to it last:
    `refs/issues/*` and the mirror states, so each run goes on from the
-   last.
+   last. In mode `issue` on an `issues` or `issue_comment` event it adds
+   `--event "$GITHUB_EVENT_PATH"` (git-native-issuez 0.9.1 and later): when
+   the mirror state saw that issue as late as the event shows it, nothing
+   of it is read from any forge.
 7. Exit 75 (a rate limit, the write budget, another run going) is a
    warning: the next run goes on. Exit 1 and 2 fail the step.
 
@@ -352,7 +355,8 @@ A person's own token works too, for trying it out.
 - With a dedicated account's token for GitHub (not the job's), its writes
   start workflows too: `skip-actor: <the account>` ends those runs at
   once (`if: github.actor != '<the account>'` on the job saves the
-  runner too).
+  runner too). Without it, such a run asks no forge either: the mirror
+  state shows the event's issue as the mirror wrote it (step 6).
 - The first run of a big repository writes more than a forge takes at
   once (Codeberg: about 17 new issues in 5 minutes): it ends with 75 and
   the next runs go on. Run it by hand a few times, or schedule it more

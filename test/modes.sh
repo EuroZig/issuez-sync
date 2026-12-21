@@ -10,6 +10,10 @@ cat >"$tmp/bin/git-issue" <<'STUB'
 #!/usr/bin/env bash
 # As git-native-issuez 0.7.0: no names and no --all is refused.
 [ "$1 $2" = "mirror trust" ] && { [ "${3-}" = --all ] || exit 2; exit 0; }
+if [ "$1 $2" = "sync --help" ]; then
+    [ -z "${KNOWS_EVENT:-}" ] || echo "   --event <file>      The event's payload"
+    exit 0
+fi
 echo "$*" >>"$CALLS"
 env | grep '^ISSUEZ_SYNC_TOKEN_' >"${CALLS%/*}/env"
 none='{"pulled":[],"pushed":[]}'
@@ -53,6 +57,10 @@ issue=https://github.com/acme/app/issues/3
 check "incremental" 0 "sync --json" schedule '{}' INPUT_MODE=incremental
 check "full" 0 "sync --json --full" schedule '{}' INPUT_MODE=full
 check "issue" 0 "sync --json --issue $issue" issues '{}' INPUT_MODE=issue INPUT_ISSUE="$issue"
+check "issue, with its event" 0 "sync --json --issue $issue --event $tmp/event.json" issues '{}' \
+    INPUT_MODE=issue INPUT_ISSUE="$issue" KNOWS_EVENT=1
+check "issue, a dispatch: no event" 0 "sync --json --issue $issue" repository_dispatch '{}' \
+    INPUT_MODE=issue INPUT_ISSUE="$issue" KNOWS_EVENT=1
 check "issue, several, globs kept" 0 "sync --json --issue codeberg#5 --issue 8a1c --issue *" \
     repository_dispatch '{}' INPUT_MODE=issue INPUT_ISSUE="codeberg#5
  8a1c *"
