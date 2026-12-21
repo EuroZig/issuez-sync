@@ -1,0 +1,54 @@
+# A GitHub release for each vX.Y.Z tag: .github/release-intro.md, then
+# the version's CHANGELOG.md section. Fails when CHANGELOG.md has none.
+# Run it by hand for a tag pushed before this workflow, or to redo the
+# notes. Moving v1 stays by hand: a tag the job's token pushes starts no
+# workflow, so codeberg.yml wouldn't copy it.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag, e.g. v1.2.0"
+        required: true
+
+permissions:
+  contents: write                  # create the release
+
+jobs:
+  release:
+    if: github.repository == 'EuroZig/issuez-sync'
+    runs-on: ubuntu-24.04
+    steps:
+      # The files of the commit it runs on: the tag's, or by hand main's,
+      # whose CHANGELOG.md has every release.
+      - uses: actions/checkout@v7
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG isn't vX.Y.Z"; exit 1; }
+          version=${TAG#v}
+          # The section under "## X.Y.Z (date)", to the next "## ".
+          awk -v h="## $version (" '
+              index($0, h) == 1 { on = 1; next }
+              on && /^## / { exit }
+              on { print }
+          ' CHANGELOG.md >section.md
+          grep -q '[^[:space:]]' section.md ||
+              { echo "::error file=CHANGELOG.md::no section for $version"; exit 1; }
+          {
+              cat .github/release-intro.md
+              echo "## $version"
+              cat section.md
+              echo "Full list: [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md)"
+          } >notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release edit "$TAG" --title "issuez-sync $version" --notes-file notes.md
+          else
+              gh release create "$TAG" --verify-tag --title "issuez-sync $version" \
+                  --notes-file notes.md
+          fi
