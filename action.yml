@@ -41,6 +41,9 @@ inputs:
   fail-on-retry:
     description: 'Fail the step on exit 75 (rate limit, write budget, another run going), which the next run goes on from. Default: a warning.'
     default: 'false'
+  fail-on-refused:
+    description: 'Fail the step on exit 3 (git-native-issuez 0.10 and later): only items a forge refused failed (a blocker, reaction, image, a close Forgejo holds), the rest landed, and the next run sends them again. Default: a warning.'
+    default: 'false'
   working-directory:
     description: 'The checked-out repository.'
     default: '.'
@@ -59,7 +62,7 @@ outputs:
     description: 'The installed git-issue version.'
     value: ${{ steps.installed.outputs.version }}
   exit-code:
-    description: 'git issue sync''s exit status: 0 done, 1 something failed, 2 the setup, 75 try again later.'
+    description: 'git issue sync''s exit status: 0 done, 1 something failed, 2 the setup, 3 only items a forge refused, 75 try again later.'
     value: ${{ steps.mirror.outputs.exit-code }}
   changed:
     description: '"true" when the run changed something here or on a forge.'
@@ -139,6 +142,7 @@ runs:
         INPUT_CONFIRM: ${{ inputs.confirm }}
         INPUT_SKIP_ACTOR: ${{ inputs.skip-actor }}
         INPUT_FAIL_ON_RETRY: ${{ inputs.fail-on-retry }}
+        INPUT_FAIL_ON_REFUSED: ${{ inputs.fail-on-refused }}
         INPUT_GIT_USER_NAME: ${{ inputs.git-user-name }}
         INPUT_GIT_USER_EMAIL: ${{ inputs.git-user-email }}
       run: '"$GITHUB_ACTION_PATH/scripts/mirror.sh"'

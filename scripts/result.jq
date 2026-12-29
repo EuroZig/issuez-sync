@@ -28,6 +28,7 @@ else
    else empty end),
   (if $code == "0" then "Done."
    elif $code == "75" then "Stopped early; the next run goes on."
+   elif $code == "3" then "Done, but a forge refused some items; the next run sends them again."
    else "Exit \($code)." end),
   "",
   "| Came in from | Imported | Changes | Older here, sent back | Linked | Transferred | Waiting for `mirror link` |",

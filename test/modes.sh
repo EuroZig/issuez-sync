@@ -39,6 +39,7 @@ check() {
         GITHUB_ACTOR=octo RUNNER_TEMP="$tmp" GITHUB_STEP_SUMMARY="$tmp/summary" \
         INPUT_TOKENS= INPUT_TOKEN= INPUT_ARGS= INPUT_MODE= INPUT_ISSUE= \
         INPUT_DRY_RUN=false INPUT_CONFIRM=false INPUT_SKIP_ACTOR=acme-mirror INPUT_FAIL_ON_RETRY=false \
+        INPUT_FAIL_ON_REFUSED=false \
         INPUT_GIT_USER_NAME=x INPUT_GIT_USER_EMAIL=x@example.org \
         "$@" bash "$here/scripts/mirror.sh" >"$tmp/log" 2>&1) || code=$?
     local got
@@ -78,6 +79,7 @@ check "dry-run, confirm and args" 0 "sync --json --dry-run --confirm --max-write
 check "dry-run not a boolean" 1 - workflow_dispatch '{}' INPUT_MODE=full INPUT_DRY_RUN=yes
 check "skip-actor" 0 - issues '{}' INPUT_MODE=issue INPUT_ISSUE="$issue" GITHUB_ACTOR=acme-mirror
 check "fail-on-retry not a boolean" 1 - schedule '{}' INPUT_MODE=full INPUT_FAIL_ON_RETRY=yes
+check "fail-on-refused not a boolean" 1 - schedule '{}' INPUT_MODE=full INPUT_FAIL_ON_REFUSED=yes
 check "tokens" 0 "sync --json" schedule '{}' INPUT_MODE=incremental INPUT_TOKENS="
   # a comment
   github :  a:b c  "
@@ -114,6 +116,12 @@ check "stopped early" 0 "sync --json" schedule '{}' INPUT_MODE=incremental CODE=
 expect "stopped, annotated" "::error::stopped: RateLimited: wait" log
 check "stopped early, fail-on-retry" 1 "sync --json" schedule '{}' INPUT_MODE=incremental CODE=75 \
     INPUT_FAIL_ON_RETRY=true RESULT='{"pulled":[],"pushed":[]}'
+refused='{"pulled":[],"pushed":[],"failures":[{"target":"codeberg","number":5,"error":"Rejected","problem":"too many sub-issues","refused":true}],"stopped":null}'
+check "only refused" 0 "sync --json" schedule '{}' INPUT_MODE=incremental CODE=3 RESULT="$refused"
+expect "refused, a warning" "::warning::codeberg #5: Rejected: too many sub-issues" log
+expect "said in the summary" "Done, but a forge refused some items; the next run sends them again." summary
+check "only refused, fail-on-refused" 1 "sync --json" schedule '{}' INPUT_MODE=incremental CODE=3 \
+    INPUT_FAIL_ON_REFUSED=true RESULT="$refused"
 check "not JSON" 1 "sync --json" schedule '{}' INPUT_MODE=incremental CODE=1 RESULT='oops'
 expect "kept as it came" "oops" summary
 exit "$failed"

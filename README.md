@@ -220,6 +220,7 @@ while GitHub is down. `HEAD` builds from GitHub only.
 | `args` | | more options for `git issue sync`: `--dry-run`, `--max-writes 100`, `--confirm` |
 | `skip-actor` | | a dedicated mirror account's login: runs its own writes start end at once |
 | `fail-on-retry` | `false` | fail on exit 75 instead of a warning |
+| `fail-on-refused` | `false` | fail on exit 3 (only items a forge refused) instead of a warning |
 | `working-directory` | `.` | the checked-out repository |
 | `git-user-name`, `git-user-email` | github-actions[bot] | who issues are written as, when the repository has no git identity |
 
@@ -263,7 +264,11 @@ and what failed.
    the mirror state saw that issue as late as the event shows it, nothing
    of it is read from any forge.
 7. Exit 75 (a rate limit, the write budget, another run going) is a
-   warning: the next run goes on. Exit 1 and 2 fail the step.
+   warning: the next run goes on. So is exit 3 (git-native-issuez 0.10
+   and later): only items a forge refused failed, such as a blocker or
+   sub-issue over GitHub's limits, a reaction the instance doesn't allow,
+   or a close Forgejo holds while its dependencies are open; the rest
+   landed, and the next run sends them again. Exit 1 and 2 fail the step.
 
 ## Fully event driven
 

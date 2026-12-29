@@ -22,7 +22,8 @@ pull_request*)
     die "issuez-sync doesn't run for pull requests (event $GITHUB_EVENT_NAME): use schedule, push or workflow_dispatch"
     ;;
 esac
-for b in "dry-run=$INPUT_DRY_RUN" "confirm=$INPUT_CONFIRM" "fail-on-retry=$INPUT_FAIL_ON_RETRY"; do
+for b in "dry-run=$INPUT_DRY_RUN" "confirm=$INPUT_CONFIRM" "fail-on-retry=$INPUT_FAIL_ON_RETRY" \
+    "fail-on-refused=${INPUT_FAIL_ON_REFUSED:-false}"; do
     [[ "$b" =~ =(true|false)$ ]] || die "${b%%=*} must be true or false, not ${b#*=}"
 done
 
@@ -137,7 +138,10 @@ elif command -v jq >/dev/null && jq -e 'type == "object"' "$result" >/dev/null 2
     # The summary, in the log too (where `gh run view --log` reads it), and
     # what went wrong as annotations.
     "${jq[@]}" --arg out summary "$result" | tee -a "$summary"
-    "${jq[@]}" --arg out problems "$result" | sed 's/^/::error::/'
+    # Exit 3: only what a forge refused failed, a warning each.
+    level=error
+    [ "$code" != 3 ] || level=warning
+    "${jq[@]}" --arg out problems "$result" | sed "s/^/::$level::/"
 else
     # shellcheck disable=SC2016 # backticks for Markdown
     printf '### issuez-sync\n\n```json\n%s\n```\n' "$(cat "$result")" >>"$summary"
@@ -151,5 +155,10 @@ case "$code" in
     echo "::warning::$msg"
     ;;
 2) die "git issue sync: the setup (see above), or deletes held by mirrors.maxDeletes" ;;
+3)
+    msg="a forge refused some items (see above); the rest landed, and the next run sends them again"
+    if [ "${INPUT_FAIL_ON_REFUSED:-false}" = true ]; then die "$msg"; fi
+    echo "::warning::$msg"
+    ;;
 *) die "git issue sync failed (exit $code); what landed stays" ;;
 esac

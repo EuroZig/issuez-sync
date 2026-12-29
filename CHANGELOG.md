@@ -2,6 +2,14 @@
 
 `@v1` follows the latest 1.x release.
 
+## 1.3.0 (2026-12-29)
+
+- Exit 3 of git-native-issuez 0.10 and later (only items a forge refused
+  failed; the rest landed, and the next run sends them again) is a
+  warning, as exit 75 is, and its problems are `::warning::` annotations;
+  `fail-on-refused: true` fails the step instead. Before, exit 3 failed the
+  step like 1. The summary says so.
+
 ## 1.2.0 (2026-12-21)
 
 - Mode `issue` on an `issues` or `issue_comment` event hands git-issue the
