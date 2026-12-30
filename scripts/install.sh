@@ -27,7 +27,7 @@ else
             fetched=${base%%/releases/*}
             break
         fi
-        echo "::warning::could not download release $VERSION from $src"
+        echo "::warning::could not download release $VERSION from $base"
     done
     [ -n "$fetched" ] || die "could not download release $VERSION"
     # Compared here: `shasum -c` (macOS) passes a line it can't read.
